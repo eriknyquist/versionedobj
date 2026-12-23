@@ -143,9 +143,8 @@ class Serializer(object):
         if validate:
             self.validate_dict(attrs, obj, only, ignore)
 
-        # Delete version field from dict, if it exists
-        if 'version' in attrs:
-            del attrs['version']
+        # Exclude version field, without modifying the caller's dict
+        attrs = {n: attrs[n] for n in attrs if n != 'version'}
 
         for field in _walk_dict_attrs(obj, attrs, only, ignore):
             val = field.get_obj_field(obj)
@@ -210,8 +209,11 @@ class Serializer(object):
         :param list only: Whitelist of field names to serialize (cannot be used with blacklist)
         :param list ignore: Blacklist of field names to ignore (cannot be used with whitelist)
         """
+        # Serialize before opening the file, since opening it erases the existing contents
+        jsonstr = self.to_json(obj, indent, only, ignore)
+
         with open(filename, 'w') as fh:
-            fh.write(self.to_json(obj, indent, only, ignore))
+            fh.write(jsonstr)
 
     def from_file(self, filename, obj=None, validate=True, only=[], ignore=[]):
         """
@@ -254,6 +256,10 @@ class FileLoader(object):
     Context manager for modifying object data saved to a JSON file. Deserializes
     the object on entry, if it exists, allowing you to modify the deserialized object, and
     serializes the changed object data back to the same file on exit.
+
+    :raises versionedobj.exceptions.LoadObjectError: on entry, if the file contains invalid\
+        JSON, or if the saved object could not be migrated to the current version. The file\
+        is not modified in this case.
     """
     def __init__(self, instance_or_class, filename):
         if isinstance(instance_or_class, VersionedObject):
@@ -268,7 +274,11 @@ class FileLoader(object):
 
     def __enter__(self):
         if os.path.isfile(self.filename):
-            self.serializer.from_file(self.filename)
+            result = self.serializer.from_file(self.filename)
+            if (result is not None) and (not result.success):
+                # Continuing would overwrite the saved data with default values on exit
+                raise LoadObjectError(f"Unable to migrate '{self.filename}' from version {result.old_version} "
+                                      f"to {result.target_version} (reached {result.version_reached})")
 
         return self.obj
 

@@ -2,6 +2,7 @@ import inspect
 
 from versionedobj.object import CustomValue, VersionedObject
 from versionedobj.serializer import Serializer
+from versionedobj.exceptions import LoadObjectError
 
 
 class ListField(CustomValue):
@@ -135,10 +136,21 @@ class ListField(CustomValue):
 
     def from_dict(self, attrs):
         """
-        Populate the list with data from a dict
+        Populate the list with data from a dict. If loading any item fails, the
+        existing list contents are not changed.
+
+        :raises versionedobj.exceptions.LoadObjectError: if an item could not be\
+            migrated to the current version
         """
-        self._values = []
+        values = []
         for d in attrs:
             ins = self._obj_class()
-            self._serializer.from_dict(d, ins)
-            self._values.append(ins)
+            result = self._serializer.from_dict(d, ins)
+            if (result is not None) and (not result.success):
+                raise LoadObjectError(f"Unable to migrate {self._obj_class.__name__} list item from version "
+                                      f"{result.old_version} to {result.target_version} "
+                                      f"(reached {result.version_reached})")
+
+            values.append(ins)
+
+        self._values = values

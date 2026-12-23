@@ -205,6 +205,10 @@ class VersionedObject(metaclass=__Meta):
         if old_version != version:
             result = MigrationResult(old_version, version, None, True)
 
+            # Migration functions typically modify the dict they are given, so work
+            # on a copy to avoid changing the caller's data
+            attrs = copy.deepcopy(attrs)
+
             # Attempt migrations
             for fromversion, toversion, migrate in cls._vobj__migrations:
                 if fromversion == current_version:

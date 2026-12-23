@@ -8,7 +8,8 @@ class InvalidFilterError(Exception):
 
 class LoadObjectError(Exception):
     """
-    Exception raised whenever saved object data cannot be loaded because of a JSON parser error
+    Exception raised whenever saved object data cannot be loaded, because of a JSON parser error
+    or a failed object migration
     """
     pass
 
