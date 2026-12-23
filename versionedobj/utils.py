@@ -1,3 +1,4 @@
+import copy
 from collections.abc import Mapping, MutableSequence, Set
 
 from versionedobj.exceptions import InvalidFilterError
@@ -180,6 +181,28 @@ def _walk_obj_attrs(parent_obj, only=[], ignore=[]):
             else:
                 if not _field_should_be_skipped(field.dot_name(), only, ignore):
                     yield field
+
+
+def _copy_value(value):
+    """
+    Copy a field value, so that changing the copy does not affect the original. Objects that
+    cannot be copied (e.g. locks and modules) are shared.
+    """
+    # Handle the types used in JSON data directly, since this is a lot faster than deepcopy
+    cls = type(value)
+    if cls in (str, int, float, bool, type(None)):
+        return value
+
+    if cls is list:
+        return [_copy_value(v) for v in value]
+
+    if cls is dict:
+        return {k: _copy_value(value[k]) for k in value}
+
+    try:
+        return copy.deepcopy(value)
+    except (TypeError, copy.Error):
+        return value
 
 
 def _hash_value(value):

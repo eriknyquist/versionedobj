@@ -5,7 +5,7 @@ import json
 from json.decoder import JSONDecodeError
 
 from versionedobj.object import VersionedObject, CustomValue
-from versionedobj.utils import _ObjField, _walk_obj_attrs, _is_instance_field, _field_should_be_skipped, _obj_to_dict
+from versionedobj.utils import _ObjField, _walk_obj_attrs, _is_instance_field, _field_should_be_skipped, _obj_to_dict, _copy_value
 from versionedobj.exceptions import InvalidFilterError, LoadObjectError, MigrationError, InputValidationError, InvalidVersionAttributeError
 
 
@@ -56,7 +56,8 @@ class Serializer(object):
 
     def to_dict(self, obj=None, only=[], ignore=[]):
         """
-        Convert object to a dict, suitable for passing to the json library
+        Convert object to a dict, suitable for passing to the json library. Changing the dict
+        does not affect the object.
 
         :param obj: VersionedObject instance to convert
         :param list only: Whitelist of field names to serialize (cannot be used with blacklist)
@@ -65,7 +66,7 @@ class Serializer(object):
         :return: object data as a dict
         :rtype: dict
         """
-        return _obj_to_dict(obj if obj is not None else self.obj, only, ignore)
+        return _copy_value(_obj_to_dict(obj if obj is not None else self.obj, only, ignore))
 
     def validate_dict(self, attrs, obj=None, only=[], ignore=[]):
         """
@@ -138,6 +139,7 @@ class Serializer(object):
     def from_dict(self, attrs, obj=None, validate=True, only=[], ignore=[]):
         """
         Populate instance attributes of a VersionedObjbect instance, with object data from a dict.
+        The values are copied, so changing the object does not affect the dict.
 
         :param dict attrs: dict containing object data
         :param obj: VersionedObject instance to populate. If unset,\
@@ -186,10 +188,11 @@ class Serializer(object):
             if isinstance(val, CustomValue):
                 load_func = val._vobj__prepare_load(field.value)
                 if load_func is None:
-                    custom_values.append((val, field.value))
+                    custom_values.append((val, _copy_value(field.value)))
                 else:
                     load_funcs.append(load_func)
             else:
+                field.value = _copy_value(field.value)
                 load_funcs.append(functools.partial(field.set_obj_field, obj))
 
         # User-defined from_dict methods might fail, so call them before changing anything else

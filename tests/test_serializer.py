@@ -1,4 +1,5 @@
 import os
+import threading
 from unittest import TestCase
 
 from versionedobj import (VersionedObject, FileLoader, LoadObjectError, MigrationError, InputValidationError, InvalidFilterError, Serializer, CustomValue, migration, ListField)
@@ -2072,3 +2073,84 @@ class TestVersionedObjectSerializer(TestCase):
         ser = Serializer(cfg)
         ser.from_dict({"added": 3}, validate=False)
         self.assertEqual({"a": 1, "added": 3}, ser.to_dict())
+
+    def test_dict_data_is_not_shared(self):
+        """
+        Tests that changing an object does not affect dicts it was loaded from or saved to,
+        or other objects loaded from the same dict, and vice versa
+        """
+        class StoredValue(CustomValue):
+            def __init__(self):
+                self.data = [0]
+
+            def to_dict(self):
+                return self.data
+
+            def from_dict(self, attrs):
+                self.data = attrs
+
+        class Item(VersionedObject):
+            vals = [0]
+
+        class NestedConfig(VersionedObject):
+            vals = [0]
+
+        class TestConfig(VersionedObject):
+            vals = [0]
+            table = {}
+            nested = NestedConfig
+            custom = StoredValue()
+            items = ListField(Item)
+
+        def change_obj(obj):
+            obj.vals.append(9)
+            obj.table["x"]["y"].append(9)
+            obj.nested.vals.append(9)
+            obj.custom.data.append(9)
+            obj.items[0].vals.append(9)
+
+        def change_dict(d):
+            for vals in (d["vals"], d["table"]["x"]["y"], d["nested"]["vals"], d["custom"], d["items"][0]["vals"]):
+                vals.append(8)
+
+        def make_data():
+            return {"vals": [1], "table": {"x": {"y": [2]}}, "nested": {"vals": [3]}, "custom": [4],
+                    "items": [{"vals": [5]}]}
+
+        ser = Serializer()
+        for validate in (True, False):
+            data = make_data()
+            obj1, obj2 = TestConfig(), TestConfig()
+            ser.from_dict(data, obj1, validate=validate)
+            ser.from_dict(data, obj2, validate=validate)
+
+            change_obj(obj1)
+            self.assertEqual(make_data(), data)
+            self.assertEqual(make_data(), ser.to_dict(obj2))
+
+            change_dict(data)
+            self.assertEqual(make_data(), ser.to_dict(obj2))
+
+            saved = ser.to_dict(obj2)
+            change_dict(saved)
+            self.assertEqual(make_data(), ser.to_dict(obj2))
+
+            saved = ser.to_dict(obj2)
+            change_obj(obj2)
+            self.assertEqual(make_data(), saved)
+
+    def test_uncopyable_and_custom_values_in_dict(self):
+        """
+        Tests that values which are not JSON types can still be loaded from and saved to a dict
+        """
+        class TestConfig(VersionedObject):
+            val = 0
+
+        lock = threading.Lock()
+        cfg = TestConfig()
+        ser = Serializer(cfg)
+        for value in ((1, [2]), {3, 4}, b"abc", 1 + 2j, {(1, 2): [lock]}, lock):
+            ser.from_dict({"val": value})
+            self.assertEqual(value, cfg.val)
+            self.assertIs(type(value), type(cfg.val))
+            self.assertEqual({"val": value}, ser.to_dict())

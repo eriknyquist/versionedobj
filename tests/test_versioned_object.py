@@ -3,7 +3,7 @@ import threading
 from collections import OrderedDict
 from unittest import TestCase
 
-from versionedobj import (VersionedObject, LoadObjectError, InvalidFilterError, Serializer, CustomValue, ListField, migration)
+from versionedobj import (VersionedObject, LoadObjectError, InputValidationError, InvalidFilterError, Serializer, CustomValue, ListField, migration)
 
 
 class TestVersionedObject(TestCase):
@@ -1043,3 +1043,72 @@ class TestVersionedObject(TestCase):
             objs.append(TestConfig(initial_values={name: value}))
 
         self.assertEqual(len(objs), len(set(hash(o) for o in objs)))
+
+    def test_initial_values_invalid_names(self):
+        """
+        Tests that an exception is raised for initial values which do not match any field
+        """
+        class NestedConfig(VersionedObject):
+            val = 1
+
+        class TestConfig(VersionedObject):
+            a = 1
+            nested = NestedConfig
+
+            def method(self):
+                pass
+
+        for name in ("typo", "nested.typo", "typo.val", "a.val", "nested.val.x", "", ".", "nested.",
+                     "method", "__dict__", "__class__", "nested.__dict__", "_vobj__migrations", 5, None):
+            self.assertRaises(InputValidationError, TestConfig, initial_values={name: 1})
+            self.assertRaises(InputValidationError, TestConfig, initial_values={"a": 2, name: 1})
+
+    def test_initial_values_nested_objects(self):
+        """
+        Tests that a nested object can be provided as an initial value
+        """
+        class Inner(VersionedObject):
+            x = 1
+            y = 2
+
+        class Middle(VersionedObject):
+            inner = Inner
+            z = 3
+
+        class TestConfig(VersionedObject):
+            middle = Middle
+
+        class OtherInner(Inner):
+            version = "1"
+
+        inner = Inner(initial_values={"x": 10})
+        cfg = TestConfig(initial_values={"middle.inner": inner})
+        self.assertEqual({"middle": {"inner": {"x": 10, "y": 2}, "z": 3}}, Serializer(cfg).to_dict())
+
+        # Fields inside the provided object can also be set, in any order
+        for names in (["middle.inner.y", "middle.inner", "middle"], ["middle", "middle.inner", "middle.inner.y"]):
+            values = {"middle": Middle(initial_values={"z": 30}), "middle.inner": inner, "middle.inner.y": 20}
+            cfg = TestConfig(initial_values={n: values[n] for n in names})
+            self.assertEqual({"middle": {"inner": {"x": 10, "y": 20}, "z": 30}}, Serializer(cfg).to_dict())
+
+        # The provided object is copied
+        self.assertEqual(2, inner.y)
+        cfg.middle.inner.x = 99
+        self.assertEqual(10, inner.x)
+
+        for value in (None, 5, {"x": 1, "y": 2}, Middle(), Inner, OtherInner()):
+            self.assertRaises(InputValidationError, TestConfig, initial_values={"middle.inner": value})
+
+    def test_initial_values_are_copied(self):
+        """
+        Tests that mutable initial values are not shared between objects
+        """
+        class TestConfig(VersionedObject):
+            items = []
+
+        values = {"items": [1]}
+        obj1 = TestConfig(initial_values=values)
+        obj2 = TestConfig(initial_values=values)
+        obj1.items.append(2)
+        self.assertEqual([1], obj2.items)
+        self.assertEqual({"items": [1]}, values)

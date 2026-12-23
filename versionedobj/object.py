@@ -4,7 +4,7 @@ import sys
 import inspect
 
 from versionedobj.exceptions import InvalidVersionAttributeError, InputValidationError
-from versionedobj.utils import _ObjField, _iter_obj_attrs, _walk_obj_attrs, _obj_to_dict, _hash_value
+from versionedobj.utils import _ObjField, _iter_obj_attrs, _walk_obj_attrs, _is_instance_field, _obj_to_dict, _hash_value, _copy_value
 
 
 def add_migration(migration_func, cls, from_version, to_version):
@@ -192,18 +192,18 @@ class VersionedObject(metaclass=__Meta):
 
     def __init__(self, initial_values={}):
         """
-        :param dict: map of initial values. Keys are the field name, and values are\
-            the initial values to set.
+        :param dict initial_values: map of initial values. Keys are the field name, and values are\
+            the initial values to set (these are copied). Use the full dot name for fields inside\
+            nested objects (e.g. "nested.field"), or provide an instance to replace a whole nested object.
+
+        :raises versionedobj.exceptions.InputValidationError: if a name is not a field in this\
+            object, or if the value for a nested object is not an instance of the same class
         """
         self._vobj__populate_instance()
 
         # Set alternate initial values, if any
         if initial_values:
-            for field in _walk_obj_attrs(self):
-                dotname = field.dot_name()
-                if dotname in initial_values:
-                    field.value = initial_values[dotname]
-                    field.set_obj_field(self)
+            self._vobj__set_initial_values(initial_values)
 
     def __contains__(self, item):
         for field in _walk_obj_attrs(self):
@@ -258,6 +258,34 @@ class VersionedObject(metaclass=__Meta):
 
     def __len__(self):
         return sum(1 for _ in _walk_obj_attrs(self))
+
+    def _vobj__set_initial_values(self, initial_values):
+        for name in initial_values:
+            if not isinstance(name, str):
+                raise InputValidationError(f"Attribute names must be strings, got {name!r}")
+
+        # Set the least nested names first, so that a nested object can be replaced, and
+        # values inside the new object can also be set
+        for name in sorted(initial_values, key=lambda n: n.count('.')):
+            obj = self
+            *parents, fieldname = name.split('.')
+
+            for n in parents:
+                obj = obj.__dict__[n] if _is_instance_field(obj, n) else None
+                if not isinstance(obj, VersionedObject):
+                    break
+
+            if not isinstance(obj, VersionedObject) or not _is_instance_field(obj, fieldname):
+                raise InputValidationError(f"{self.__class__.__name__} object has no attribute '{name}'")
+
+            value = initial_values[name]
+            current_value = obj.__dict__[fieldname]
+
+            if isinstance(current_value, VersionedObject) and value.__class__ is not current_value.__class__:
+                raise InputValidationError(f"Value for '{name}' must be a {current_value.__class__.__name__} "
+                                           f"instance, got {type(value).__name__}")
+
+            setattr(obj, fieldname, _copy_value(value))
 
     def _vobj__populate_instance(self):
         for n, val in _iter_class_fields(self.__class__):
