@@ -26,13 +26,21 @@ def _walk_dict_attrs(obj, parent_attrs, only=[], ignore=[]):
             p = parents if fieldname is None else parents + [fieldname]
             value = attrs[n]
             field = _ObjField(p, n, value)
-            field_value = field.get_obj_field(obj)
+            skipped = _field_should_be_skipped(field.dot_name(), only, ignore)
+
+            try:
+                field_value = field.get_obj_field(obj)
+            except AttributeError:
+                # Field does not exist on the object, this is OK if the field is filtered out
+                if skipped:
+                    continue
+
+                raise
 
             if (isinstance(field_value, VersionedObject) and (type(value) == dict)):
                 attrs_stack.append((n, p, value))
-            else:
-                if not _field_should_be_skipped(field.dot_name(), only, ignore):
-                    yield field
+            elif not skipped:
+                yield field
 
 
 class Serializer(object):

@@ -1,7 +1,7 @@
 import os
 from unittest import TestCase
 
-from versionedobj import (VersionedObject, FileLoader, LoadObjectError, InvalidFilterError, Serializer, CustomValue, migration, ListField)
+from versionedobj import (VersionedObject, FileLoader, LoadObjectError, InputValidationError, InvalidFilterError, Serializer, CustomValue, migration, ListField)
 
 
 class TestVersionedObjectSerializer(TestCase):
@@ -1973,3 +1973,42 @@ class TestVersionedObjectSerializer(TestCase):
         ser.reset_to_defaults()
         ser.from_dict(data, ignore=["user"])
         self.assertEqual({"user": 1, "user_id": 20}, ser.to_dict())
+
+    def test_filters_skip_unknown_fields(self):
+        """
+        Tests that fields which do not exist on the object can be skipped when loading,
+        with or without validation, but are still rejected if they are not filtered out
+        """
+        class NestedConfig(VersionedObject):
+            val = 1
+
+        class TestConfig(VersionedObject):
+            a = 1
+            nested = NestedConfig
+
+        # Input data, filters, and the expected object data after loading
+        test_data = [
+            ({"a": 5, "nested": {"val": 6}, "old": 7}, {"ignore": ["old"]}, 5, 6),
+            ({"a": 5, "nested": {"val": 6}, "old": {"x": 7}}, {"ignore": ["old"]}, 5, 6),
+            ({"a": 5, "nested": {"val": 6, "old": 7}}, {"ignore": ["nested.old"]}, 5, 6),
+            ({"a": 5, "nested": {"old": 7}}, {"ignore": ["nested"]}, 5, 1),
+            ({"a": 5, "nested": {"val": 6}, "old": 7}, {"only": ["a"]}, 5, 1),
+            ({"a": 5, "nested": {"val": 6, "old": 7}, "old": 8}, {"only": ["nested.val"]}, 1, 6),
+        ]
+
+        for data, filters, a, val in test_data:
+            for validate in (True, False):
+                cfg = TestConfig()
+                ser = Serializer(cfg)
+                ser.validate_dict(data, **filters)
+                ser.from_dict(data, validate=validate, **filters)
+                self.assertEqual({"a": a, "nested": {"val": val}}, ser.to_dict())
+                self.assertFalse(hasattr(cfg, "old"))
+
+        # Unknown fields that are not filtered out
+        data = {"a": 5, "nested": {"val": 6, "old": 7}, "old": 8}
+        ser = Serializer(TestConfig())
+        for filters in ({}, {"ignore": ["old"]}, {"ignore": ["nested.old"]}, {"ignore": ["a"]},
+                        {"only": ["old"]}, {"only": ["nested"]}):
+            self.assertRaises(InputValidationError, ser.validate_dict, data, **filters)
+            self.assertRaises(InputValidationError, ser.from_dict, data, **filters)

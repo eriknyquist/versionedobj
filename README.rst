@@ -320,6 +320,9 @@ The same parameter can be used for de-serializing:
 
     # Every field except for the 'friend_list' field is loaded from the file
 
+When de-serializing, fields that are excluded by 'only' or 'ignore' are not validated, so you
+can also use these parameters to load data containing fields that your object does not have.
+
 versionedobj.ListField: store a sequence of objects in a single field
 ---------------------------------------------------------------------
 
