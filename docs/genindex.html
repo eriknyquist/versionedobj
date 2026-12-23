@@ -3,17 +3,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Index &mdash; versionedobj v2.0.4 documentation</title>
+  <title>Index &mdash; versionedobj v3.0.0 documentation</title>
       <link rel="stylesheet" href="_static/pygments.css" type="text/css" />
       <link rel="stylesheet" href="_static/css/theme.css" type="text/css" />
-  <!--[if lt IE 9]>
-    <script src="_static/js/html5shiv.min.js"></script>
-  <![endif]-->
   
-        <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
         <script data-url_root="./" id="documentation_options" src="_static/documentation_options.js"></script>
+        <script src="_static/jquery.js"></script>
+        <script src="_static/underscore.js"></script>
         <script src="_static/doctools.js"></script>
-        <script src="_static/sphinx_highlight.js"></script>
     <script src="_static/js/theme.js"></script>
     <link rel="index" title="Index" href="#" />
     <link rel="search" title="Search" href="search.html" /> 
@@ -24,18 +21,14 @@
     <nav data-toggle="wy-nav-shift" class="wy-nav-side">
       <div class="wy-side-scroll">
         <div class="wy-side-nav-search" >
-
-          
-          
-          <a href="index.html" class="icon icon-home">
-            versionedobj
+            <a href="index.html" class="icon icon-home"> versionedobj
           </a>
               <div class="version">
-                v2.0.4
+                v3.0.0
               </div>
 <div role="search">
   <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
-    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="text" name="q" placeholder="Search docs" />
     <input type="hidden" name="check_keywords" value="yes" />
     <input type="hidden" name="area" value="default" />
   </form>
@@ -59,8 +52,8 @@
         <div class="rst-content">
           <div role="navigation" aria-label="Page navigation">
   <ul class="wy-breadcrumbs">
-      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
-      <li class="breadcrumb-item active">Index</li>
+      <li><a href="index.html" class="icon icon-home"></a> &raquo;</li>
+      <li>Index</li>
       <li class="wy-breadcrumbs-aside">
       </li>
   </ul>
@@ -76,6 +69,7 @@
  <a href="#_"><strong>_</strong></a>
  | <a href="#A"><strong>A</strong></a>
  | <a href="#C"><strong>C</strong></a>
+ | <a href="#E"><strong>E</strong></a>
  | <a href="#F"><strong>F</strong></a>
  | <a href="#I"><strong>I</strong></a>
  | <a href="#L"><strong>L</strong></a>
@@ -89,9 +83,11 @@
 <h2 id="_">_</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
-      <li><a href="versionedobj.html#versionedobj.object.MigrationResult.__init__">__init__() (versionedobj.object.MigrationResult method)</a>
+      <li><a href="versionedobj.html#versionedobj.exceptions.MigrationError.__init__">__init__() (versionedobj.exceptions.MigrationError method)</a>
 
       <ul>
+        <li><a href="versionedobj.html#versionedobj.object.MigrationResult.__init__">(versionedobj.object.MigrationResult method)</a>
+</li>
         <li><a href="versionedobj.html#versionedobj.object.VersionedObject.__init__">(versionedobj.object.VersionedObject method)</a>
 </li>
         <li><a href="versionedobj.html#versionedobj.serializer.FileLoader.__init__">(versionedobj.serializer.FileLoader method)</a>
@@ -119,7 +115,21 @@
 <h2 id="C">C</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="versionedobj.html#versionedobj.types.ListField.clear">clear() (versionedobj.types.ListField method)</a>
+</li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="versionedobj.html#versionedobj.types.ListField.copy">copy() (versionedobj.types.ListField method)</a>
+</li>
       <li><a href="versionedobj.html#versionedobj.object.CustomValue">CustomValue (class in versionedobj.object)</a>
+</li>
+  </ul></td>
+</tr></table>
+
+<h2 id="E">E</h2>
+<table style="width: 100%" class="indextable genindextable"><tr>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="versionedobj.html#versionedobj.types.ListField.extend">extend() (versionedobj.types.ListField method)</a>
 </li>
   </ul></td>
 </tr></table>
@@ -179,6 +189,8 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="versionedobj.html#versionedobj.object.migration">migration() (in module versionedobj.object)</a>
 </li>
+      <li><a href="versionedobj.html#versionedobj.exceptions.MigrationError">MigrationError</a>
+</li>
       <li><a href="versionedobj.html#versionedobj.object.MigrationResult">MigrationResult (class in versionedobj.object)</a>
 </li>
       <li>
@@ -213,6 +225,10 @@
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="versionedobj.html#versionedobj.serializer.Serializer">Serializer (class in versionedobj.serializer)</a>
+</li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="versionedobj.html#versionedobj.types.ListField.sort">sort() (versionedobj.types.ListField method)</a>
 </li>
   </ul></td>
 </tr></table>

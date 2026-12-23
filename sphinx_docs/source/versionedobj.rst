@@ -47,7 +47,6 @@ versionedobj.utils module
 Module contents
 ---------------
 
+.. No :members: option here, since everything in this module is already documented above
+
 .. automodule:: versionedobj
-   :members:
-   :undoc-members:
-   :show-inheritance:

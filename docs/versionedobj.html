@@ -1,20 +1,17 @@
 <!DOCTYPE html>
 <html class="writer-html5" lang="en" >
 <head>
-  <meta charset="utf-8" /><meta name="generator" content="Docutils 0.18.1: http://docutils.sourceforge.net/" />
+  <meta charset="utf-8" /><meta name="generator" content="Docutils 0.17.1: http://docutils.sourceforge.net/" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>versionedobj package &mdash; versionedobj v2.0.4 documentation</title>
+  <title>versionedobj package &mdash; versionedobj v3.0.0 documentation</title>
       <link rel="stylesheet" href="_static/pygments.css" type="text/css" />
       <link rel="stylesheet" href="_static/css/theme.css" type="text/css" />
-  <!--[if lt IE 9]>
-    <script src="_static/js/html5shiv.min.js"></script>
-  <![endif]-->
   
-        <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
         <script data-url_root="./" id="documentation_options" src="_static/documentation_options.js"></script>
+        <script src="_static/jquery.js"></script>
+        <script src="_static/underscore.js"></script>
         <script src="_static/doctools.js"></script>
-        <script src="_static/sphinx_highlight.js"></script>
     <script src="_static/js/theme.js"></script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
@@ -26,18 +23,14 @@
     <nav data-toggle="wy-nav-shift" class="wy-nav-side">
       <div class="wy-side-scroll">
         <div class="wy-side-nav-search" >
-
-          
-          
-          <a href="index.html" class="icon icon-home">
-            versionedobj
+            <a href="index.html" class="icon icon-home"> versionedobj
           </a>
               <div class="version">
-                v2.0.4
+                v3.0.0
               </div>
 <div role="search">
   <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
-    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="text" name="q" placeholder="Search docs" />
     <input type="hidden" name="check_keywords" value="yes" />
     <input type="hidden" name="area" value="default" />
   </form>
@@ -48,32 +41,12 @@
 <li class="toctree-l1 current"><a class="reference internal" href="modules.html">versionedobj</a><ul class="current">
 <li class="toctree-l2 current"><a class="current reference internal" href="#">versionedobj package</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#submodules">Submodules</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#module-versionedobj.exceptions">versionedobj.exceptions module</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="#versionedobj.exceptions.InputValidationError"><code class="docutils literal notranslate"><span class="pre">InputValidationError</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="#versionedobj.exceptions.InvalidFilterError"><code class="docutils literal notranslate"><span class="pre">InvalidFilterError</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="#versionedobj.exceptions.InvalidVersionAttributeError"><code class="docutils literal notranslate"><span class="pre">InvalidVersionAttributeError</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="#versionedobj.exceptions.LoadObjectError"><code class="docutils literal notranslate"><span class="pre">LoadObjectError</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="#module-versionedobj.object">versionedobj.object module</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="#versionedobj.object.CustomValue"><code class="docutils literal notranslate"><span class="pre">CustomValue</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="#versionedobj.object.MigrationResult"><code class="docutils literal notranslate"><span class="pre">MigrationResult</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="#versionedobj.object.VersionedObject"><code class="docutils literal notranslate"><span class="pre">VersionedObject</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="#versionedobj.object.add_migration"><code class="docutils literal notranslate"><span class="pre">add_migration()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="#versionedobj.object.migration"><code class="docutils literal notranslate"><span class="pre">migration()</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="#module-versionedobj.serializer">versionedobj.serializer module</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="#versionedobj.serializer.FileLoader"><code class="docutils literal notranslate"><span class="pre">FileLoader</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="#versionedobj.serializer.Serializer"><code class="docutils literal notranslate"><span class="pre">Serializer</span></code></a></li>
-</ul>
-</li>
-<li class="toctree-l3"><a class="reference internal" href="#module-versionedobj.types">versionedobj.types module</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="#versionedobj.types.ListField"><code class="docutils literal notranslate"><span class="pre">ListField</span></code></a></li>
-</ul>
-</li>
+<li class="toctree-l3"><a class="reference internal" href="#module-versionedobj.exceptions">versionedobj.exceptions module</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#module-versionedobj.object">versionedobj.object module</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#module-versionedobj.serializer">versionedobj.serializer module</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#module-versionedobj.types">versionedobj.types module</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#module-versionedobj.utils">versionedobj.utils module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#module-versionedobj">Module contents</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#module-contents">Module contents</a></li>
 </ul>
 </li>
 </ul>
@@ -93,9 +66,9 @@
         <div class="rst-content">
           <div role="navigation" aria-label="Page navigation">
   <ul class="wy-breadcrumbs">
-      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
-          <li class="breadcrumb-item"><a href="modules.html">versionedobj</a></li>
-      <li class="breadcrumb-item active">versionedobj package</li>
+      <li><a href="index.html" class="icon icon-home"></a> &raquo;</li>
+          <li><a href="modules.html">versionedobj</a> &raquo;</li>
+      <li>versionedobj package</li>
       <li class="wy-breadcrumbs-aside">
             <a href="_sources/versionedobj.rst.txt" rel="nofollow"> View page source</a>
       </li>
@@ -106,12 +79,12 @@
            <div itemprop="articleBody">
              
   <section id="versionedobj-package">
-<h1>versionedobj package<a class="headerlink" href="#versionedobj-package" title="Permalink to this heading"></a></h1>
+<h1>versionedobj package<a class="headerlink" href="#versionedobj-package" title="Permalink to this headline"></a></h1>
 <section id="submodules">
-<h2>Submodules<a class="headerlink" href="#submodules" title="Permalink to this heading"></a></h2>
+<h2>Submodules<a class="headerlink" href="#submodules" title="Permalink to this headline"></a></h2>
 </section>
 <section id="module-versionedobj.exceptions">
-<span id="versionedobj-exceptions-module"></span><h2>versionedobj.exceptions module<a class="headerlink" href="#module-versionedobj.exceptions" title="Permalink to this heading"></a></h2>
+<span id="versionedobj-exceptions-module"></span><h2>versionedobj.exceptions module<a class="headerlink" href="#module-versionedobj.exceptions" title="Permalink to this headline"></a></h2>
 <dl class="py exception">
 <dt class="sig sig-object py" id="versionedobj.exceptions.InputValidationError">
 <em class="property"><span class="pre">exception</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">versionedobj.exceptions.</span></span><span class="sig-name descname"><span class="pre">InputValidationError</span></span><a class="reference internal" href="_modules/versionedobj/exceptions.html#InputValidationError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.exceptions.InputValidationError" title="Permalink to this definition"></a></dt>
@@ -137,12 +110,31 @@
 <dt class="sig sig-object py" id="versionedobj.exceptions.LoadObjectError">
 <em class="property"><span class="pre">exception</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">versionedobj.exceptions.</span></span><span class="sig-name descname"><span class="pre">LoadObjectError</span></span><a class="reference internal" href="_modules/versionedobj/exceptions.html#LoadObjectError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.exceptions.LoadObjectError" title="Permalink to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Exception</span></code></p>
-<p>Exception raised whenever saved object data cannot be loaded because of a JSON parser error</p>
+<p>Exception raised whenever saved object data cannot be loaded, because of a JSON parser error
+or a failed object migration</p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="versionedobj.exceptions.MigrationError">
+<em class="property"><span class="pre">exception</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">versionedobj.exceptions.</span></span><span class="sig-name descname"><span class="pre">MigrationError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">message</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">result</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/exceptions.html#MigrationError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.exceptions.MigrationError" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#versionedobj.exceptions.LoadObjectError" title="versionedobj.exceptions.LoadObjectError"><code class="xref py py-class docutils literal notranslate"><span class="pre">versionedobj.exceptions.LoadObjectError</span></code></a></p>
+<p>Exception raised whenever saved object data cannot be loaded, because there are no migrations
+to get from the saved version to the current version</p>
+<dl class="field-list simple">
+<dt class="field-odd">Variables</dt>
+<dd class="field-odd"><p><strong>result</strong> (<a class="reference internal" href="#versionedobj.object.MigrationResult" title="versionedobj.object.MigrationResult"><em>versionedobj.object.MigrationResult</em></a>) – describes the migration that was attempted</p>
+</dd>
+</dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="versionedobj.exceptions.MigrationError.__init__">
+<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">message</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">result</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/exceptions.html#MigrationError.__init__"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.exceptions.MigrationError.__init__" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
 </dd></dl>
 
 </section>
 <section id="module-versionedobj.object">
-<span id="versionedobj-object-module"></span><h2>versionedobj.object module<a class="headerlink" href="#module-versionedobj.object" title="Permalink to this heading"></a></h2>
+<span id="versionedobj-object-module"></span><h2>versionedobj.object module<a class="headerlink" href="#module-versionedobj.object" title="Permalink to this headline"></a></h2>
 <dl class="py class">
 <dt class="sig sig-object py" id="versionedobj.object.CustomValue">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">versionedobj.object.</span></span><span class="sig-name descname"><span class="pre">CustomValue</span></span><a class="reference internal" href="_modules/versionedobj/object.html#CustomValue"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.object.CustomValue" title="Permalink to this definition"></a></dt>
@@ -154,7 +146,7 @@ a custom class that the standard JSON parser is not handling the way you want</p
 <span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">attrs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/object.html#CustomValue.from_dict"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.object.CustomValue.from_dict" title="Permalink to this definition"></a></dt>
 <dd><p>Load this object instance with values from a dict returned by json.load</p>
 <dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dt class="field-odd">Parameters</dt>
 <dd class="field-odd"><p><strong>attrs</strong> (<em>dict</em>) – object instance data</p>
 </dd>
 </dl>
@@ -165,10 +157,10 @@ a custom class that the standard JSON parser is not handling the way you want</p
 <span class="sig-name descname"><span class="pre">to_dict</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/object.html#CustomValue.to_dict"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.object.CustomValue.to_dict" title="Permalink to this definition"></a></dt>
 <dd><p>Convert this object instance to something that is suitable for json.dump</p>
 <dl class="field-list simple">
-<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dt class="field-odd">Returns</dt>
 <dd class="field-odd"><p>object instance data as a dict, or a single value</p>
 </dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dt class="field-even">Return type</dt>
 <dd class="field-even"><p>any object</p>
 </dd>
 </dl>
@@ -181,9 +173,10 @@ a custom class that the standard JSON parser is not handling the way you want</p
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">versionedobj.object.</span></span><span class="sig-name descname"><span class="pre">MigrationResult</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">old_version</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target_version</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">version_reached</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">success</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/object.html#MigrationResult"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.object.MigrationResult" title="Permalink to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>Value returned by Serializer.from_dict, Serializer.from_file, and Serializer.from_json methods,
-if a successful or partial object migration was performed.</p>
+if the object was migrated from a different version. If the migration fails, then this is
+available in the ‘result’ attribute of the MigrationError that is raised.</p>
 <dl class="field-list simple">
-<dt class="field-odd">Variables<span class="colon">:</span></dt>
+<dt class="field-odd">Variables</dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>old_version</strong> – the object version before migration was attempted</p></li>
 <li><p><strong>target_version</strong> – the target version of the migration (current version)</p></li>
@@ -201,7 +194,7 @@ if a successful or partial object migration was performed.</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="versionedobj.object.VersionedObject">
-<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">versionedobj.object.</span></span><span class="sig-name descname"><span class="pre">VersionedObject</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">initial_values</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">{}</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/object.html#VersionedObject"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.object.VersionedObject" title="Permalink to this definition"></a></dt>
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">versionedobj.object.</span></span><span class="sig-name descname"><span class="pre">VersionedObject</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/object.html#VersionedObject"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.object.VersionedObject" title="Permalink to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>Versioned object class supporting saving/loading to/from JSON files, and
 migrating older files to the current version</p>
@@ -209,8 +202,11 @@ migrating older files to the current version</p>
 <dt class="sig sig-object py" id="versionedobj.object.VersionedObject.__init__">
 <span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">initial_values</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">{}</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/object.html#VersionedObject.__init__"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.object.VersionedObject.__init__" title="Permalink to this definition"></a></dt>
 <dd><dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>dict</strong> – map of initial values. Keys are the field name, and values are            the initial values to set.</p>
+<dt class="field-odd">Parameters</dt>
+<dd class="field-odd"><p><strong>initial_values</strong> (<em>dict</em>) – map of initial values. Keys are the field name, and values are            the initial values to set (these are copied). Use the full dot name for fields inside            nested objects (e.g. “nested.field”), or provide an instance to replace a whole nested object.</p>
+</dd>
+<dt class="field-even">Raises</dt>
+<dd class="field-even"><p><a class="reference internal" href="#versionedobj.exceptions.InputValidationError" title="versionedobj.exceptions.InputValidationError"><strong>versionedobj.exceptions.InputValidationError</strong></a> – if a name is not a field in this            object, or if the value for a nested object is not an instance of the same class</p>
 </dd>
 </dl>
 </dd></dl>
@@ -222,10 +218,10 @@ migrating older files to the current version</p>
 <span class="sig-prename descclassname"><span class="pre">versionedobj.object.</span></span><span class="sig-name descname"><span class="pre">add_migration</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">migration_func</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cls</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">from_version</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">to_version</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/object.html#add_migration"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.object.add_migration" title="Permalink to this definition"></a></dt>
 <dd><p>Add a migration function to an object class. Use this function to register a
 migration function that should be used for migrating an object from one version
-to another. This is an equivalent alternative to the versionedobj.objbect.migration
+to another. This is an equivalent alternative to the versionedobj.object.migration
 decorator.</p>
 <dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dt class="field-odd">Parameters</dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>migration_func</strong> (<em>callable</em>) – Function to call to perform the migration</p></li>
 <li><p><strong>cls</strong> – Class object to add migration to</p></li>
@@ -244,7 +240,7 @@ decorator on any function or method that should be used for migrating an
 object from one version to another. This is an equivalent alternative to the
 versionedobject.object.add_migration function.</p>
 <dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dt class="field-odd">Parameters</dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>cls</strong> – Class object to add migration to</p></li>
 <li><p><strong>from_version</strong> – Version to migrate from. If you are migrating an object that        previously had no version number, use ‘None’ here.</p></li>
@@ -256,18 +252,36 @@ versionedobject.object.add_migration function.</p>
 
 </section>
 <section id="module-versionedobj.serializer">
-<span id="versionedobj-serializer-module"></span><h2>versionedobj.serializer module<a class="headerlink" href="#module-versionedobj.serializer" title="Permalink to this heading"></a></h2>
+<span id="versionedobj-serializer-module"></span><h2>versionedobj.serializer module<a class="headerlink" href="#module-versionedobj.serializer" title="Permalink to this headline"></a></h2>
 <dl class="py class">
 <dt class="sig sig-object py" id="versionedobj.serializer.FileLoader">
-<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">versionedobj.serializer.</span></span><span class="sig-name descname"><span class="pre">FileLoader</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">instance_or_class</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">filename</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/serializer.html#FileLoader"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.serializer.FileLoader" title="Permalink to this definition"></a></dt>
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">versionedobj.serializer.</span></span><span class="sig-name descname"><span class="pre">FileLoader</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">instance_or_class</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">filename</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">indent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/serializer.html#FileLoader"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.serializer.FileLoader" title="Permalink to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>Context manager for modifying object data saved to a JSON file. Deserializes
 the object on entry, if it exists, allowing you to modify the deserialized object, and
-serializes the changed object data back to the same file on exit.</p>
+serializes the changed object data back to the same file on exit. If an exception is
+raised inside the ‘with’ block, then nothing is saved, and the file is not modified.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Raises</dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><a class="reference internal" href="#versionedobj.exceptions.LoadObjectError" title="versionedobj.exceptions.LoadObjectError"><strong>versionedobj.exceptions.LoadObjectError</strong></a> – on entry, if the file contains invalid JSON.        The file is not modified in this case.</p></li>
+<li><p><a class="reference internal" href="#versionedobj.exceptions.MigrationError" title="versionedobj.exceptions.MigrationError"><strong>versionedobj.exceptions.MigrationError</strong></a> – on entry, if the saved object could not be        migrated to the current version. The file is not modified in this case.</p></li>
+</ul>
+</dd>
+</dl>
 <dl class="py method">
 <dt class="sig sig-object py" id="versionedobj.serializer.FileLoader.__init__">
-<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">instance_or_class</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">filename</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/serializer.html#FileLoader.__init__"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.serializer.FileLoader.__init__" title="Permalink to this definition"></a></dt>
-<dd></dd></dl>
+<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">instance_or_class</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">filename</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">indent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/serializer.html#FileLoader.__init__"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.serializer.FileLoader.__init__" title="Permalink to this definition"></a></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Parameters</dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>instance_or_class</strong> – VersionedObject instance to use, or a class to create an instance of</p></li>
+<li><p><strong>filename</strong> (<em>str</em>) – Name of file to load and save</p></li>
+<li><p><strong>indent</strong> (<em>int</em>) – Indentation level to use when saving, in columns. If None, everything will            be on one line.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
 
 </dd></dl>
 
@@ -279,32 +293,42 @@ serializes the changed object data back to the same file on exit.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="versionedobj.serializer.Serializer.__init__">
 <span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">obj</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/serializer.html#Serializer.__init__"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.serializer.Serializer.__init__" title="Permalink to this definition"></a></dt>
-<dd></dd></dl>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Parameters</dt>
+<dd class="field-odd"><p><strong>obj</strong> – VersionedObject instance to use for all methods, if no other instance is provided</p>
+</dd>
+<dt class="field-even">Raises</dt>
+<dd class="field-even"><p><strong>ValueError</strong> – if obj is not a VersionedObject instance</p>
+</dd>
+</dl>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="versionedobj.serializer.Serializer.from_dict">
 <span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">attrs</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">obj</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">validate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">only</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">[]</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ignore</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">[]</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/serializer.html#Serializer.from_dict"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.serializer.Serializer.from_dict" title="Permalink to this definition"></a></dt>
-<dd><p>Populate instance attributes of a VersionedObjbect instance, with object data from a dict.</p>
+<dd><p>Populate instance attributes of a VersionedObject instance, with object data from a dict.
+The values are copied, so changing the object does not affect the dict.</p>
 <dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dt class="field-odd">Parameters</dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>attrs</strong> (<em>dict</em>) – dict containing object data</p></li>
 <li><p><strong>obj</strong> – VersionedObject instance to populate. If unset,                    object passed to __init__ will be used instead</p></li>
-<li><p><strong>validate</strong> (<em>bool</em>) – If false, pre-validation will be skipped for the input data.            This may be useful if you want to load a partial object that is missing some fields,            and don’t want to mess with filtering.</p></li>
+<li><p><strong>validate</strong> (<em>bool</em>) – If false, pre-validation will be skipped for the input data.            This may be useful if you want to load a partial object that is missing some fields,            and don’t want to mess with filtering. Unrecognized field names are still rejected.</p></li>
 <li><p><strong>only</strong> (<em>list</em>) – Whitelist of field names to load (cannot be used with blacklist)</p></li>
 <li><p><strong>ignore</strong> (<em>list</em>) – Blacklist of field names to ignore (cannot be used with whitelist)</p></li>
 </ul>
 </dd>
-<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dt class="field-even">Raises</dt>
 <dd class="field-even"><ul class="simple">
-<li><p><a class="reference internal" href="#versionedobj.exceptions.InputValidationError" title="versionedobj.exceptions.InputValidationError"><strong>versionedobj.exceptions.InputValidationError</strong></a> – if validation of input data fails.</p></li>
+<li><p><a class="reference internal" href="#versionedobj.exceptions.InputValidationError" title="versionedobj.exceptions.InputValidationError"><strong>versionedobj.exceptions.InputValidationError</strong></a> – if validation of input data fails, or if the            input data is not a dict.</p></li>
 <li><p><a class="reference internal" href="#versionedobj.exceptions.InvalidFilterError" title="versionedobj.exceptions.InvalidFilterError"><strong>versionedobj.exceptions.InvalidFilterError</strong></a> – if both ‘only’ and ‘ignore’ are provided.</p></li>
+<li><p><a class="reference internal" href="#versionedobj.exceptions.MigrationError" title="versionedobj.exceptions.MigrationError"><strong>versionedobj.exceptions.MigrationError</strong></a> – if the data has a different version, and cannot be            migrated to the current version. The object is not changed in this case.</p></li>
 </ul>
 </dd>
-<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dt class="field-odd">Returns</dt>
 <dd class="field-odd"><p>MigrationResult object describing the object migration that was peformed, or            None if no object migrations were required</p>
 </dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dt class="field-even">Return type</dt>
 <dd class="field-even"><p><a class="reference internal" href="#versionedobj.object.MigrationResult" title="versionedobj.object.MigrationResult">MigrationResult</a></p>
 </dd>
 </dl>
@@ -315,26 +339,27 @@ serializes the changed object data back to the same file on exit.</p>
 <span class="sig-name descname"><span class="pre">from_file</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">filename</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">obj</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">validate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">only</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">[]</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ignore</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">[]</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/serializer.html#Serializer.from_file"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.serializer.Serializer.from_file" title="Permalink to this definition"></a></dt>
 <dd><p>Populate instance attributes of a VersionedObject instance with object data from a JSON file.</p>
 <dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dt class="field-odd">Parameters</dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>filename</strong> (<em>str</em>) – Name of file to load</p></li>
 <li><p><strong>obj</strong> – VersionedObject instance to populate. If unset, object passed to __init__ will            be used instead</p></li>
-<li><p><strong>validate</strong> (<em>bool</em>) – If false, pre-validation will be skipped for the input data.            This may be useful if you want to load a partial object that is missing some fields,            and don’t want to mess with filtering.</p></li>
+<li><p><strong>validate</strong> (<em>bool</em>) – If false, pre-validation will be skipped for the input data.            This may be useful if you want to load a partial object that is missing some fields,            and don’t want to mess with filtering. Unrecognized field names are still rejected.</p></li>
 <li><p><strong>only</strong> (<em>list</em>) – Whitelist of field names to load (cannot be used with blacklist)</p></li>
 <li><p><strong>ignore</strong> (<em>list</em>) – Blacklist of field names to ignore (cannot be used with whitelist)</p></li>
 </ul>
 </dd>
-<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dt class="field-even">Raises</dt>
 <dd class="field-even"><ul class="simple">
-<li><p><a class="reference internal" href="#versionedobj.exceptions.InputValidationError" title="versionedobj.exceptions.InputValidationError"><strong>versionedobj.exceptions.InputValidationError</strong></a> – if validation of input data fails.</p></li>
+<li><p><a class="reference internal" href="#versionedobj.exceptions.InputValidationError" title="versionedobj.exceptions.InputValidationError"><strong>versionedobj.exceptions.InputValidationError</strong></a> – if validation of input data fails, or if the            input data is not a dict.</p></li>
 <li><p><a class="reference internal" href="#versionedobj.exceptions.LoadObjectError" title="versionedobj.exceptions.LoadObjectError"><strong>versionedobj.exceptions.LoadObjectError</strong></a> – if JSON parsing fails</p></li>
 <li><p><a class="reference internal" href="#versionedobj.exceptions.InvalidFilterError" title="versionedobj.exceptions.InvalidFilterError"><strong>versionedobj.exceptions.InvalidFilterError</strong></a> – if both ‘only’ and ‘ignore’ are provided.</p></li>
+<li><p><a class="reference internal" href="#versionedobj.exceptions.MigrationError" title="versionedobj.exceptions.MigrationError"><strong>versionedobj.exceptions.MigrationError</strong></a> – if the data has a different version, and cannot be            migrated to the current version. The object is not changed in this case.</p></li>
 </ul>
 </dd>
-<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dt class="field-odd">Returns</dt>
 <dd class="field-odd"><p>MigrationResult object describing the object migration that was peformed, or            None if no object migrations were required</p>
 </dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dt class="field-even">Return type</dt>
 <dd class="field-even"><p><a class="reference internal" href="#versionedobj.object.MigrationResult" title="versionedobj.object.MigrationResult">MigrationResult</a></p>
 </dd>
 </dl>
@@ -345,26 +370,27 @@ serializes the changed object data back to the same file on exit.</p>
 <span class="sig-name descname"><span class="pre">from_json</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">jsonstr</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">obj</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">validate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">only</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">[]</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ignore</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">[]</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/serializer.html#Serializer.from_json"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.serializer.Serializer.from_json" title="Permalink to this definition"></a></dt>
 <dd><p>Populate instance attributes of a VersionedObject instance with object data from a JSON string.</p>
 <dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dt class="field-odd">Parameters</dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>jsonstr</strong> (<em>str</em>) – JSON string to load</p></li>
 <li><p><strong>obj</strong> – VersionedObject instance to populate. If unset, object passed to __init__            will be used instead</p></li>
-<li><p><strong>validate</strong> (<em>bool</em>) – If false, pre-validation will be skipped for the input data.            This may be useful if you want to load a partial object that is missing some fields,            and don’t want to mess with filtering.</p></li>
+<li><p><strong>validate</strong> (<em>bool</em>) – If false, pre-validation will be skipped for the input data.            This may be useful if you want to load a partial object that is missing some fields,            and don’t want to mess with filtering. Unrecognized field names are still rejected.</p></li>
 <li><p><strong>only</strong> (<em>list</em>) – Whitelist of field names to load (cannot be used with blacklist)</p></li>
 <li><p><strong>ignore</strong> (<em>list</em>) – Blacklist of field names to ignore (cannot be used with whitelist)</p></li>
 </ul>
 </dd>
-<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dt class="field-even">Raises</dt>
 <dd class="field-even"><ul class="simple">
-<li><p><a class="reference internal" href="#versionedobj.exceptions.InputValidationError" title="versionedobj.exceptions.InputValidationError"><strong>versionedobj.exceptions.InputValidationError</strong></a> – if validation of input data fails.</p></li>
+<li><p><a class="reference internal" href="#versionedobj.exceptions.InputValidationError" title="versionedobj.exceptions.InputValidationError"><strong>versionedobj.exceptions.InputValidationError</strong></a> – if validation of input data fails, or if the            input data is not a dict.</p></li>
 <li><p><a class="reference internal" href="#versionedobj.exceptions.LoadObjectError" title="versionedobj.exceptions.LoadObjectError"><strong>versionedobj.exceptions.LoadObjectError</strong></a> – if JSON parsing fails</p></li>
 <li><p><a class="reference internal" href="#versionedobj.exceptions.InvalidFilterError" title="versionedobj.exceptions.InvalidFilterError"><strong>versionedobj.exceptions.InvalidFilterError</strong></a> – if both ‘only’ and ‘ignore’ are provided.</p></li>
+<li><p><a class="reference internal" href="#versionedobj.exceptions.MigrationError" title="versionedobj.exceptions.MigrationError"><strong>versionedobj.exceptions.MigrationError</strong></a> – if the data has a different version, and cannot be            migrated to the current version. The object is not changed in this case.</p></li>
 </ul>
 </dd>
-<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dt class="field-odd">Returns</dt>
 <dd class="field-odd"><p>MigrationResult object describing the object migration that was peformed, or            None if no object migrations were required</p>
 </dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dt class="field-even">Return type</dt>
 <dd class="field-even"><p><a class="reference internal" href="#versionedobj.object.MigrationResult" title="versionedobj.object.MigrationResult">MigrationResult</a></p>
 </dd>
 </dl>
@@ -376,7 +402,7 @@ serializes the changed object data back to the same file on exit.</p>
 <dd><p>Resets instance attribute values of a VersionedObject instance back to the
 default values defined in the matching class attributes.</p>
 <dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dt class="field-odd">Parameters</dt>
 <dd class="field-odd"><p><strong>obj</strong> – VersionedObject instance to reset. If unset, object passed to __init__            will be used instead</p>
 </dd>
 </dl>
@@ -385,20 +411,24 @@ default values defined in the matching class attributes.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="versionedobj.serializer.Serializer.to_dict">
 <span class="sig-name descname"><span class="pre">to_dict</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">obj</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">only</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">[]</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ignore</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">[]</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/serializer.html#Serializer.to_dict"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.serializer.Serializer.to_dict" title="Permalink to this definition"></a></dt>
-<dd><p>Convert object to a dict, suitable for passing to the json library</p>
+<dd><p>Convert object to a dict, suitable for passing to the json library. Changing the dict
+does not affect the object.</p>
 <dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dt class="field-odd">Parameters</dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>obj</strong> – VersionedObject instance to convert</p></li>
 <li><p><strong>only</strong> (<em>list</em>) – Whitelist of field names to serialize (cannot be used with blacklist)</p></li>
 <li><p><strong>ignore</strong> (<em>list</em>) – Blacklist of field names to ignore (cannot be used with whitelist)</p></li>
 </ul>
 </dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>object data as a dict</p>
+<dt class="field-even">Raises</dt>
+<dd class="field-even"><p><a class="reference internal" href="#versionedobj.exceptions.InvalidFilterError" title="versionedobj.exceptions.InvalidFilterError"><strong>versionedobj.exceptions.InvalidFilterError</strong></a> – if both ‘only’ and ‘ignore’ are provided, or            if they contain names that are not fields in the object</p>
 </dd>
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>dict</p>
+<dt class="field-odd">Returns</dt>
+<dd class="field-odd"><p>object data as a dict</p>
+</dd>
+<dt class="field-even">Return type</dt>
+<dd class="field-even"><p>dict</p>
 </dd>
 </dl>
 </dd></dl>
@@ -406,9 +436,10 @@ default values defined in the matching class attributes.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="versionedobj.serializer.Serializer.to_file">
 <span class="sig-name descname"><span class="pre">to_file</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">filename</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">obj</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">indent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">only</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">[]</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ignore</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">[]</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/serializer.html#Serializer.to_file"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.serializer.Serializer.to_file" title="Permalink to this definition"></a></dt>
-<dd><p>Save VersionedObject instance data to a JSON file</p>
+<dd><p>Save VersionedObject instance data to a JSON file. If the file already exists, then it is only
+replaced after the new data has been completely written, if possible.</p>
 <dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dt class="field-odd">Parameters</dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>filename</strong> (<em>str</em>) – Name of file to write</p></li>
 <li><p><strong>obj</strong> – VersionedObject instance to serialize. If unset, object passed to __init__            will be used instead.</p></li>
@@ -425,7 +456,7 @@ default values defined in the matching class attributes.</p>
 <span class="sig-name descname"><span class="pre">to_json</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">obj</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">indent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">only</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">[]</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ignore</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">[]</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/serializer.html#Serializer.to_json"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.serializer.Serializer.to_json" title="Permalink to this definition"></a></dt>
 <dd><p>Generate a JSON string containing all data from a VersionedObject instance</p>
 <dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dt class="field-odd">Parameters</dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>indent</strong> (<em>int</em>) – Indentation level to use, in columns. If None, everything will be on one line.</p></li>
 <li><p><strong>obj</strong> – VersionedObject instance to serialize. If unset, object passed to __init__                    will be used instead</p></li>
@@ -433,10 +464,10 @@ default values defined in the matching class attributes.</p>
 <li><p><strong>ignore</strong> (<em>list</em>) – Blacklist of field names to ignore (cannot be used with whitelist)</p></li>
 </ul>
 </dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dt class="field-even">Returns</dt>
 <dd class="field-even"><p>Object data as a JSON string</p>
 </dd>
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dt class="field-odd">Return type</dt>
 <dd class="field-odd"><p>str</p>
 </dd>
 </dl>
@@ -445,9 +476,10 @@ default values defined in the matching class attributes.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="versionedobj.serializer.Serializer.validate_dict">
 <span class="sig-name descname"><span class="pre">validate_dict</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">attrs</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">obj</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">only</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">[]</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ignore</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">[]</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/serializer.html#Serializer.validate_dict"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.serializer.Serializer.validate_dict" title="Permalink to this definition"></a></dt>
-<dd><p>Validate a versioned object in dict form.</p>
+<dd><p>Validate a versioned object in dict form, including the items in any ListField. Data
+with a different version is migrated before it is validated (this does not change the dict).</p>
 <dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dt class="field-odd">Parameters</dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>attrs</strong> (<em>dict</em>) – dict to validate</p></li>
 <li><p><strong>obj</strong> – VersionedObject instance you want to validate the dict against. If unset,                    object passed to __init__ will be used instead</p></li>
@@ -455,9 +487,9 @@ default values defined in the matching class attributes.</p>
 <li><p><strong>ignore</strong> (<em>list</em>) – Blacklist of attribute names to exclude from validation (cannot be used with ‘only’)</p></li>
 </ul>
 </dd>
-<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dt class="field-even">Raises</dt>
 <dd class="field-even"><ul class="simple">
-<li><p><a class="reference internal" href="#versionedobj.exceptions.InputValidationError" title="versionedobj.exceptions.InputValidationError"><strong>versionedobj.exceptions.InputValidationError</strong></a> – if the dict contains            fields that are not found in this object, or if the dict is missing            fields that are found in this object.</p></li>
+<li><p><a class="reference internal" href="#versionedobj.exceptions.InputValidationError" title="versionedobj.exceptions.InputValidationError"><strong>versionedobj.exceptions.InputValidationError</strong></a> – if the dict contains            fields that are not found in this object, or if the dict is missing            fields that are found in this object, or if a ListField contains invalid items,            or if the data can’t be migrated to the current version.</p></li>
 <li><p><a class="reference internal" href="#versionedobj.exceptions.InvalidFilterError" title="versionedobj.exceptions.InvalidFilterError"><strong>versionedobj.exceptions.InvalidFilterError</strong></a> – if both ‘only’ and ‘ignore’ are provided.</p></li>
 </ul>
 </dd>
@@ -468,11 +500,11 @@ default values defined in the matching class attributes.</p>
 
 </section>
 <section id="module-versionedobj.types">
-<span id="versionedobj-types-module"></span><h2>versionedobj.types module<a class="headerlink" href="#module-versionedobj.types" title="Permalink to this heading"></a></h2>
+<span id="versionedobj-types-module"></span><h2>versionedobj.types module<a class="headerlink" href="#module-versionedobj.types" title="Permalink to this headline"></a></h2>
 <dl class="py class">
 <dt class="sig sig-object py" id="versionedobj.types.ListField">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">versionedobj.types.</span></span><span class="sig-name descname"><span class="pre">ListField</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">arg</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/types.html#ListField"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.types.ListField" title="Permalink to this definition"></a></dt>
-<dd><p>Bases: <a class="reference internal" href="#versionedobj.object.CustomValue" title="versionedobj.object.CustomValue"><code class="xref py py-class docutils literal notranslate"><span class="pre">CustomValue</span></code></a></p>
+<dd><p>Bases: <a class="reference internal" href="#versionedobj.object.CustomValue" title="versionedobj.object.CustomValue"><code class="xref py py-class docutils literal notranslate"><span class="pre">versionedobj.object.CustomValue</span></code></a>, <code class="xref py py-class docutils literal notranslate"><span class="pre">collections.abc.MutableSequence</span></code></p>
 <p>List class that allows putting a sequence of VersionedObject instances in a
 single VersionedObject field. Behaves like a regular python list, except that it
 can only contain VersionedObject instances, and can only contain instances of
@@ -487,11 +519,45 @@ the same VersionedObject class.</p>
 <span class="sig-name descname"><span class="pre">append</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">v</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/types.html#ListField.append"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.types.ListField.append" title="Permalink to this definition"></a></dt>
 <dd><p>Append a value to the list</p>
 <dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dt class="field-odd">Parameters</dt>
 <dd class="field-odd"><p><strong>v</strong> (<em>versionedobj.VersionedObject</em>) – value to append</p>
 </dd>
-<dt class="field-even">Raises<span class="colon">:</span></dt>
-<dd class="field-even"><p><strong>ValueError</strong> – if v is not an instance of a VersionedObject</p>
+<dt class="field-even">Raises</dt>
+<dd class="field-even"><p><strong>ValueError</strong> – if v is not an instance of the class that this list contains</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="versionedobj.types.ListField.clear">
+<span class="sig-name descname"><span class="pre">clear</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/types.html#ListField.clear"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.types.ListField.clear" title="Permalink to this definition"></a></dt>
+<dd><p>Remove all values from the list</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="versionedobj.types.ListField.copy">
+<span class="sig-name descname"><span class="pre">copy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/types.html#ListField.copy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.types.ListField.copy" title="Permalink to this definition"></a></dt>
+<dd><p>Create a new list containing the same values</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns</dt>
+<dd class="field-odd"><p>new list</p>
+</dd>
+<dt class="field-even">Return type</dt>
+<dd class="field-even"><p><a class="reference internal" href="#versionedobj.types.ListField" title="versionedobj.types.ListField">ListField</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="versionedobj.types.ListField.extend">
+<span class="sig-name descname"><span class="pre">extend</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/types.html#ListField.extend"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.types.ListField.extend" title="Permalink to this definition"></a></dt>
+<dd><p>Append multiple values to the list. If any value is invalid, the list is not changed.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters</dt>
+<dd class="field-odd"><p><strong>values</strong> – iterable of values to append</p>
+</dd>
+<dt class="field-even">Raises</dt>
+<dd class="field-even"><p><strong>ValueError</strong> – if any value is not an instance of the class that this list contains</p>
 </dd>
 </dl>
 </dd></dl>
@@ -499,7 +565,16 @@ the same VersionedObject class.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="versionedobj.types.ListField.from_dict">
 <span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">attrs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/types.html#ListField.from_dict"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.types.ListField.from_dict" title="Permalink to this definition"></a></dt>
-<dd><p>Populate the list with data from a dict</p>
+<dd><p>Populate the list with data from a dict. If loading any item fails, the
+existing list contents are not changed.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Raises</dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><a class="reference internal" href="#versionedobj.exceptions.InputValidationError" title="versionedobj.exceptions.InputValidationError"><strong>versionedobj.exceptions.InputValidationError</strong></a> – if the data is not a list of            dicts, or if validation of an item fails</p></li>
+<li><p><a class="reference internal" href="#versionedobj.exceptions.MigrationError" title="versionedobj.exceptions.MigrationError"><strong>versionedobj.exceptions.MigrationError</strong></a> – if an item could not be            migrated to the current version</p></li>
+</ul>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py method">
@@ -507,16 +582,30 @@ the same VersionedObject class.</p>
 <span class="sig-name descname"><span class="pre">insert</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">i</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">v</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/types.html#ListField.insert"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.types.ListField.insert" title="Permalink to this definition"></a></dt>
 <dd><p>Insert a value at a specific position in the list</p>
 <dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dt class="field-odd">Parameters</dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>i</strong> (<em>int</em>) – list position to insert new item at</p></li>
 <li><p><strong>v</strong> (<em>versionedobj.VersionedObject</em>) – value to insert</p></li>
 </ul>
 </dd>
-<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dt class="field-even">Raises</dt>
 <dd class="field-even"><ul class="simple">
-<li><p><strong>ValueError</strong> – if v is not an instance of a VersionedObject</p></li>
-<li><p><strong>IndexError</strong> – if i is not a valid index in the list</p></li>
+<li><p><strong>ValueError</strong> – if v is not an instance of the class that this list contains</p></li>
+<li><p><strong>IndexError</strong> – if i is greater than the length of the list</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="versionedobj.types.ListField.sort">
+<span class="sig-name descname"><span class="pre">sort</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reverse</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/types.html#ListField.sort"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.types.ListField.sort" title="Permalink to this definition"></a></dt>
+<dd><p>Sort the list in place</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters</dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>key</strong> (<em>callable</em>) – function that returns the value to sort by, for a list item</p></li>
+<li><p><strong>reverse</strong> (<em>bool</em>) – if True, sort in descending order</p></li>
 </ul>
 </dd>
 </dl>
@@ -527,7 +616,7 @@ the same VersionedObject class.</p>
 <span class="sig-name descname"><span class="pre">to_dict</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="_modules/versionedobj/types.html#ListField.to_dict"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#versionedobj.types.ListField.to_dict" title="Permalink to this definition"></a></dt>
 <dd><p>Convert the list to JSON-serializable dict</p>
 <dl class="field-list simple">
-<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dt class="field-odd">Returns</dt>
 <dd class="field-odd"><p>serialized dict</p>
 </dd>
 </dl>
@@ -537,11 +626,11 @@ the same VersionedObject class.</p>
 
 </section>
 <section id="module-versionedobj.utils">
-<span id="versionedobj-utils-module"></span><h2>versionedobj.utils module<a class="headerlink" href="#module-versionedobj.utils" title="Permalink to this heading"></a></h2>
+<span id="versionedobj-utils-module"></span><h2>versionedobj.utils module<a class="headerlink" href="#module-versionedobj.utils" title="Permalink to this headline"></a></h2>
 </section>
-<section id="module-versionedobj">
-<span id="module-contents"></span><h2>Module contents<a class="headerlink" href="#module-versionedobj" title="Permalink to this heading"></a></h2>
-</section>
+<section id="module-contents">
+<h2>Module contents<a class="headerlink" href="#module-contents" title="Permalink to this headline"></a></h2>
+<span class="target" id="module-versionedobj"></span></section>
 </section>
 
 

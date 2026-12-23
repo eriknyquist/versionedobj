@@ -1,4 +1,4 @@
-__version__ = "2.0.4"
+__version__ = "3.0.0"
 
 from versionedobj.types import ListField
 from versionedobj.object import VersionedObject, CustomValue, MigrationResult, migration, add_migration

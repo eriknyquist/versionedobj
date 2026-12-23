@@ -3,17 +3,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>versionedobj.serializer &mdash; versionedobj v2.0.4 documentation</title>
+  <title>versionedobj.serializer &mdash; versionedobj v3.0.0 documentation</title>
       <link rel="stylesheet" href="../../_static/pygments.css" type="text/css" />
       <link rel="stylesheet" href="../../_static/css/theme.css" type="text/css" />
-  <!--[if lt IE 9]>
-    <script src="../../_static/js/html5shiv.min.js"></script>
-  <![endif]-->
   
-        <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
         <script data-url_root="../../" id="documentation_options" src="../../_static/documentation_options.js"></script>
+        <script src="../../_static/jquery.js"></script>
+        <script src="../../_static/underscore.js"></script>
         <script src="../../_static/doctools.js"></script>
-        <script src="../../_static/sphinx_highlight.js"></script>
     <script src="../../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../../genindex.html" />
     <link rel="search" title="Search" href="../../search.html" /> 
@@ -24,18 +21,14 @@
     <nav data-toggle="wy-nav-shift" class="wy-nav-side">
       <div class="wy-side-scroll">
         <div class="wy-side-nav-search" >
-
-          
-          
-          <a href="../../index.html" class="icon icon-home">
-            versionedobj
+            <a href="../../index.html" class="icon icon-home"> versionedobj
           </a>
               <div class="version">
-                v2.0.4
+                v3.0.0
               </div>
 <div role="search">
   <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
-    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="text" name="q" placeholder="Search docs" />
     <input type="hidden" name="check_keywords" value="yes" />
     <input type="hidden" name="area" value="default" />
   </form>
@@ -59,9 +52,9 @@
         <div class="rst-content">
           <div role="navigation" aria-label="Page navigation">
   <ul class="wy-breadcrumbs">
-      <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
-          <li class="breadcrumb-item"><a href="../index.html">Module code</a></li>
-      <li class="breadcrumb-item active">versionedobj.serializer</li>
+      <li><a href="../../index.html" class="icon icon-home"></a> &raquo;</li>
+          <li><a href="../index.html">Module code</a> &raquo;</li>
+      <li>versionedobj.serializer</li>
       <li class="wy-breadcrumbs-aside">
       </li>
   </ul>
@@ -72,65 +65,213 @@
              
   <h1>Source code for versionedobj.serializer</h1><div class="highlight"><pre>
 <span></span><span class="kn">import</span> <span class="nn">os</span>
+<span class="kn">import</span> <span class="nn">copy</span>
 <span class="kn">import</span> <span class="nn">inspect</span>
 <span class="kn">import</span> <span class="nn">json</span>
-<span class="kn">from</span> <span class="nn">json.decoder</span> <span class="kn">import</span> <span class="n">JSONDecodeError</span>
+<span class="kn">import</span> <span class="nn">shutil</span>
+<span class="kn">import</span> <span class="nn">uuid</span>
+<span class="kn">from</span> <span class="nn">collections.abc</span> <span class="kn">import</span> <span class="n">Mapping</span>
 
 <span class="kn">from</span> <span class="nn">versionedobj.object</span> <span class="kn">import</span> <span class="n">VersionedObject</span><span class="p">,</span> <span class="n">CustomValue</span>
-<span class="kn">from</span> <span class="nn">versionedobj.utils</span> <span class="kn">import</span> <span class="n">_ObjField</span><span class="p">,</span> <span class="n">_walk_obj_attrs</span><span class="p">,</span> <span class="n">_field_should_be_skipped</span><span class="p">,</span> <span class="n">_obj_to_dict</span>
-<span class="kn">from</span> <span class="nn">versionedobj.exceptions</span> <span class="kn">import</span> <span class="n">InvalidFilterError</span><span class="p">,</span> <span class="n">LoadObjectError</span><span class="p">,</span> <span class="n">InputValidationError</span><span class="p">,</span> <span class="n">InvalidVersionAttributeError</span>
+<span class="kn">from</span> <span class="nn">versionedobj.utils</span> <span class="kn">import</span> <span class="p">(</span><span class="n">_ObjField</span><span class="p">,</span> <span class="n">_walk_obj_attrs</span><span class="p">,</span> <span class="n">_is_instance_field</span><span class="p">,</span> <span class="n">_field_should_be_skipped</span><span class="p">,</span> <span class="n">_obj_to_dict</span><span class="p">,</span>
+                                <span class="n">_copy_value</span><span class="p">,</span> <span class="n">_check_filters</span><span class="p">,</span> <span class="n">_get_instance_fields</span><span class="p">,</span> <span class="n">_SIMPLE_TYPES</span><span class="p">)</span>
+<span class="kn">from</span> <span class="nn">versionedobj.exceptions</span> <span class="kn">import</span> <span class="n">LoadObjectError</span><span class="p">,</span> <span class="n">MigrationError</span><span class="p">,</span> <span class="n">InputValidationError</span>
+
+
+<span class="k">def</span> <span class="nf">_check_dict</span><span class="p">(</span><span class="n">attrs</span><span class="p">):</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">attrs</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="n">InputValidationError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Expected a dict, got </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">attrs</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+
+
+<span class="k">def</span> <span class="nf">_write_new_file</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">text</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Write a file by creating a new file, and then replacing the original file with it. The</span>
+<span class="sd">    original file is not changed at all until the new file has been completely written.</span>
+
+<span class="sd">    :return: False if the original file can&#39;t be replaced safely, in which case nothing was changed</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">temp_path</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span><span class="si">}</span><span class="s2">.tmp&quot;</span>
+    <span class="n">old_stat</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+
+    <span class="k">if</span> <span class="n">old_stat</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="ow">or</span> <span class="n">old_stat</span><span class="o">.</span><span class="n">st_nlink</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">access</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">W_OK</span><span class="p">)):</span>
+        <span class="c1"># Special files and hard links can&#39;t be replaced, and read-only files should not be</span>
+        <span class="k">return</span> <span class="kc">False</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">fh</span> <span class="o">=</span> <span class="nb">open</span><span class="p">(</span><span class="n">temp_path</span><span class="p">,</span> <span class="s1">&#39;x&#39;</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s1">&#39;utf-8&#39;</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="c1"># Not allowed to create files in this directory, or the file name is too long</span>
+        <span class="k">return</span> <span class="kc">False</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">with</span> <span class="n">fh</span><span class="p">:</span>
+            <span class="n">fh</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+            <span class="n">fh</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
+            <span class="n">os</span><span class="o">.</span><span class="n">fsync</span><span class="p">(</span><span class="n">fh</span><span class="o">.</span><span class="n">fileno</span><span class="p">())</span>
+
+        <span class="k">if</span> <span class="n">old_stat</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">new_stat</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">(</span><span class="n">temp_path</span><span class="p">)</span>
+                <span class="k">if</span> <span class="p">(</span><span class="n">old_stat</span><span class="o">.</span><span class="n">st_uid</span><span class="p">,</span> <span class="n">old_stat</span><span class="o">.</span><span class="n">st_gid</span><span class="p">)</span> <span class="o">!=</span> <span class="p">(</span><span class="n">new_stat</span><span class="o">.</span><span class="n">st_uid</span><span class="p">,</span> <span class="n">new_stat</span><span class="o">.</span><span class="n">st_gid</span><span class="p">):</span>
+                    <span class="n">os</span><span class="o">.</span><span class="n">chown</span><span class="p">(</span><span class="n">temp_path</span><span class="p">,</span> <span class="n">old_stat</span><span class="o">.</span><span class="n">st_uid</span><span class="p">,</span> <span class="n">old_stat</span><span class="o">.</span><span class="n">st_gid</span><span class="p">)</span>
+
+                <span class="n">shutil</span><span class="o">.</span><span class="n">copymode</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">temp_path</span><span class="p">)</span>
+            <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+                <span class="c1"># Can&#39;t keep the same owner and permissions</span>
+                <span class="k">return</span> <span class="kc">False</span>
+
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">os</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">temp_path</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">PermissionError</span><span class="p">:</span>
+            <span class="c1"># Windows does not allow this if the file is open in another program</span>
+            <span class="k">return</span> <span class="kc">False</span>
+
+        <span class="k">return</span> <span class="kc">True</span>
+    <span class="k">finally</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">temp_path</span><span class="p">):</span>
+            <span class="n">os</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">temp_path</span><span class="p">)</span>
+
+
+<span class="k">def</span> <span class="nf">_write_file</span><span class="p">(</span><span class="n">filename</span><span class="p">,</span> <span class="n">text</span><span class="p">):</span>
+    <span class="c1"># Integer file descriptors are also supported by open(), these can only be written directly</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">filename</span><span class="p">,</span> <span class="nb">int</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">_write_new_file</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">fsdecode</span><span class="p">(</span><span class="n">filename</span><span class="p">)),</span> <span class="n">text</span><span class="p">):</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">filename</span><span class="p">,</span> <span class="s1">&#39;w&#39;</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s1">&#39;utf-8&#39;</span><span class="p">)</span> <span class="k">as</span> <span class="n">fh</span><span class="p">:</span>
+            <span class="n">fh</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+
+
+<span class="k">def</span> <span class="nf">_is_filter_inside</span><span class="p">(</span><span class="n">dotname</span><span class="p">,</span> <span class="n">names</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Check if any names in an &#39;only&#39; or &#39;ignore&#39; list are inside the given nested object</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">n</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">dotname</span> <span class="o">+</span> <span class="s1">&#39;.&#39;</span><span class="p">)</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span><span class="p">)</span>
+
+
+<span class="k">class</span> <span class="nc">_LoadPlan</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Everything that needs to be done to load data into an object, after checking all of the data</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">values</span> <span class="o">=</span> <span class="p">[]</span>         <span class="c1"># (object, field name, new value)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">custom_values</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># (object, field name, CustomValue instance, data)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">load_funcs</span> <span class="o">=</span> <span class="p">[]</span>     <span class="c1"># Functions to call, which cannot fail</span>
 
 
 <span class="k">def</span> <span class="nf">_walk_dict_attrs</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="n">parent_attrs</span><span class="p">,</span> <span class="n">only</span><span class="o">=</span><span class="p">[],</span> <span class="n">ignore</span><span class="o">=</span><span class="p">[]):</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+    <span class="sd">&quot;&quot;&quot;</span>
 <span class="sd">    Walk all fields (including nested fields) in a versioned object as a dict, and</span>
-<span class="sd">    generate an _ObjField instance for each field</span>
+<span class="sd">    generate an _ObjField instance for each field. If the dict contains data for a nested object</span>
+<span class="sd">    that is currently set to None, then a new nested object is created, and an _ObjField for the</span>
+<span class="sd">    object itself is generated before the fields inside it.</span>
 
+<span class="sd">    :param obj: Versioned object that the dict represents</span>
 <span class="sd">    :param parent_attrs: Dict to walk</span>
 <span class="sd">    :param list only: List of &#39;only&#39; names</span>
 <span class="sd">    :param list ignore: List of &#39;ignore&#39; names</span>
+
+<span class="sd">    :raises versionedobj.exceptions.InputValidationError: if the dict contains a name that\</span>
+<span class="sd">        is not a field in the versioned object, and is not filtered out</span>
 <span class="sd">    &quot;&quot;&quot;</span>
-    <span class="n">attrs_stack</span> <span class="o">=</span> <span class="p">[(</span><span class="kc">None</span><span class="p">,</span> <span class="p">[],</span> <span class="n">parent_attrs</span><span class="p">)]</span>
+    <span class="n">attrs_stack</span> <span class="o">=</span> <span class="p">[([],</span> <span class="n">obj</span><span class="p">,</span> <span class="n">parent_attrs</span><span class="p">)]</span>
 
     <span class="k">while</span> <span class="n">attrs_stack</span><span class="p">:</span>
-        <span class="n">fieldname</span><span class="p">,</span> <span class="n">parents</span><span class="p">,</span> <span class="n">attrs</span> <span class="o">=</span> <span class="n">attrs_stack</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+        <span class="n">parents</span><span class="p">,</span> <span class="n">parent_obj</span><span class="p">,</span> <span class="n">attrs</span> <span class="o">=</span> <span class="n">attrs_stack</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
 
         <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">attrs</span><span class="p">:</span>
-            <span class="n">p</span> <span class="o">=</span> <span class="n">parents</span> <span class="k">if</span> <span class="n">fieldname</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">parents</span> <span class="o">+</span> <span class="p">[</span><span class="n">fieldname</span><span class="p">]</span>
-            <span class="n">value</span> <span class="o">=</span> <span class="n">attrs</span><span class="p">[</span><span class="n">n</span><span class="p">]</span>
-            <span class="n">field</span> <span class="o">=</span> <span class="n">_ObjField</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
-            <span class="n">field_value</span> <span class="o">=</span> <span class="n">field</span><span class="o">.</span><span class="n">get_obj_field</span><span class="p">(</span><span class="n">obj</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="n">InputValidationError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Attribute names must be strings, got </span><span class="si">{</span><span class="n">n</span><span class="si">!r}</span><span class="s2">&quot;</span><span class="p">)</span>
 
-            <span class="k">if</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">field_value</span><span class="p">,</span> <span class="n">VersionedObject</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="o">==</span> <span class="nb">dict</span><span class="p">)):</span>
-                <span class="n">attrs_stack</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">n</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">value</span><span class="p">))</span>
-            <span class="k">else</span><span class="p">:</span>
-                <span class="k">if</span> <span class="ow">not</span> <span class="n">_field_should_be_skipped</span><span class="p">(</span><span class="n">field</span><span class="o">.</span><span class="n">dot_name</span><span class="p">(),</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">):</span>
-                    <span class="k">yield</span> <span class="n">field</span>
+            <span class="n">value</span> <span class="o">=</span> <span class="n">attrs</span><span class="p">[</span><span class="n">n</span><span class="p">]</span>
+            <span class="n">field</span> <span class="o">=</span> <span class="n">_ObjField</span><span class="p">(</span><span class="n">parents</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">parent_obj</span><span class="p">)</span>
+            <span class="n">dotname</span> <span class="o">=</span> <span class="n">field</span><span class="o">.</span><span class="n">dot_name</span><span class="p">()</span>
+            <span class="n">skipped</span> <span class="o">=</span> <span class="n">_field_should_be_skipped</span><span class="p">(</span><span class="n">dotname</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">)</span>
+
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_instance_field</span><span class="p">(</span><span class="n">parent_obj</span><span class="p">,</span> <span class="n">n</span><span class="p">):</span>
+                <span class="c1"># Not a field in the object, this is OK if it is filtered out</span>
+                <span class="k">if</span> <span class="n">skipped</span><span class="p">:</span>
+                    <span class="k">continue</span>
+
+                <span class="k">raise</span> <span class="n">InputValidationError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Unrecognized attribute name &#39;</span><span class="si">{</span><span class="n">dotname</span><span class="si">}</span><span class="s2">&#39; in dict&quot;</span><span class="p">)</span>
+
+            <span class="n">nested_obj</span> <span class="o">=</span> <span class="n">parent_obj</span><span class="o">.</span><span class="vm">__dict__</span><span class="p">[</span><span class="n">n</span><span class="p">]</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">nested_obj</span><span class="p">,</span> <span class="n">VersionedObject</span><span class="p">):</span>
+                <span class="n">nested_obj</span> <span class="o">=</span> <span class="kc">None</span>
+
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">nested_obj</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="ow">not</span> <span class="n">skipped</span> <span class="ow">or</span> <span class="n">_is_filter_inside</span><span class="p">(</span><span class="n">dotname</span><span class="p">,</span> <span class="n">only</span><span class="p">)):</span>
+                    <span class="n">nested_obj</span> <span class="o">=</span> <span class="n">parent_obj</span><span class="o">.</span><span class="n">_vobj__create_nested</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+                    <span class="k">if</span> <span class="n">nested_obj</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                        <span class="k">yield</span> <span class="n">_ObjField</span><span class="p">(</span><span class="n">parents</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">nested_obj</span><span class="p">,</span> <span class="n">parent_obj</span><span class="p">,</span> <span class="n">is_new_object</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+                <span class="k">if</span> <span class="n">nested_obj</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">attrs_stack</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">parents</span> <span class="o">+</span> <span class="p">[</span><span class="n">n</span><span class="p">],</span> <span class="n">nested_obj</span><span class="p">,</span> <span class="n">value</span><span class="p">))</span>
+                    <span class="k">continue</span>
+
+            <span class="k">elif</span> <span class="n">value</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">nested_obj</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">_is_filter_inside</span><span class="p">(</span><span class="n">dotname</span><span class="p">,</span> <span class="n">ignore</span><span class="p">):</span>
+                <span class="c1"># Replacing the object would also change the ignored values</span>
+                <span class="k">raise</span> <span class="n">InputValidationError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Expected a dict for nested object &#39;</span><span class="si">{</span><span class="n">dotname</span><span class="si">}</span><span class="s2">&#39;, got NoneType&quot;</span><span class="p">)</span>
+
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">skipped</span><span class="p">:</span>
+                <span class="k">yield</span> <span class="n">field</span>
 
 
 <div class="viewcode-block" id="Serializer"><a class="viewcode-back" href="../../versionedobj.html#versionedobj.serializer.Serializer">[docs]</a><span class="k">class</span> <span class="nc">Serializer</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+    <span class="sd">&quot;&quot;&quot;</span>
 <span class="sd">    Class for serializing/deserializing any VersionedObject types</span>
 <span class="sd">    &quot;&quot;&quot;</span>
 <div class="viewcode-block" id="Serializer.__init__"><a class="viewcode-back" href="../../versionedobj.html#versionedobj.serializer.Serializer.__init__">[docs]</a>    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">obj</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">obj</span> <span class="o">=</span> <span class="n">obj</span></div>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        :param obj: VersionedObject instance to use for all methods, if no other instance is provided</span>
+<span class="sd">        :raises ValueError: if obj is not a VersionedObject instance</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">obj</span> <span class="o">=</span> <span class="n">obj</span>
+        <span class="k">if</span> <span class="n">obj</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_get_obj</span><span class="p">(</span><span class="n">obj</span><span class="p">)</span></div>
+
+    <span class="k">def</span> <span class="nf">_get_obj</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">obj</span><span class="p">):</span>
+        <span class="n">obj</span> <span class="o">=</span> <span class="n">obj</span> <span class="k">if</span> <span class="n">obj</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">obj</span>
+
+        <span class="k">if</span> <span class="n">obj</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;No object provided, pass a VersionedObject instance to this method, or to Serializer()&quot;</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">inspect</span><span class="o">.</span><span class="n">isclass</span><span class="p">(</span><span class="n">obj</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Expected a VersionedObject instance, got the class </span><span class="si">{</span><span class="n">obj</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">. &quot;</span>
+                             <span class="sa">f</span><span class="s2">&quot;Use </span><span class="si">{</span><span class="n">obj</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">() to create an instance&quot;</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="n">VersionedObject</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Expected a VersionedObject instance, got </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">obj</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">obj</span>
+
+    <span class="k">def</span> <span class="nf">_migrate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">attrs</span><span class="p">,</span> <span class="n">obj</span><span class="p">):</span>
+        <span class="n">version</span> <span class="o">=</span> <span class="n">obj</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">&#39;version&#39;</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="n">result</span><span class="p">,</span> <span class="n">attrs</span> <span class="o">=</span> <span class="n">obj</span><span class="o">.</span><span class="n">_vobj__migrate</span><span class="p">(</span><span class="n">version</span><span class="p">,</span> <span class="n">attrs</span><span class="p">)</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">result</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span><span class="ow">not</span> <span class="n">result</span><span class="o">.</span><span class="n">success</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">MigrationError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Unable to migrate </span><span class="si">{</span><span class="n">obj</span><span class="o">.</span><span class="vm">__class__</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> from version </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">old_version</span><span class="si">}</span><span class="s2"> &quot;</span>
+                                 <span class="sa">f</span><span class="s2">&quot;to </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">target_version</span><span class="si">}</span><span class="s2"> (reached </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">version_reached</span><span class="si">}</span><span class="s2">)&quot;</span><span class="p">,</span> <span class="n">result</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">result</span><span class="p">,</span> <span class="n">attrs</span>
 
 <div class="viewcode-block" id="Serializer.to_dict"><a class="viewcode-back" href="../../versionedobj.html#versionedobj.serializer.Serializer.to_dict">[docs]</a>    <span class="k">def</span> <span class="nf">to_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">obj</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">only</span><span class="o">=</span><span class="p">[],</span> <span class="n">ignore</span><span class="o">=</span><span class="p">[]):</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
-<span class="sd">        Convert object to a dict, suitable for passing to the json library</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Convert object to a dict, suitable for passing to the json library. Changing the dict</span>
+<span class="sd">        does not affect the object.</span>
 
 <span class="sd">        :param obj: VersionedObject instance to convert</span>
 <span class="sd">        :param list only: Whitelist of field names to serialize (cannot be used with blacklist)</span>
 <span class="sd">        :param list ignore: Blacklist of field names to ignore (cannot be used with whitelist)</span>
 
+<span class="sd">        :raises versionedobj.exceptions.InvalidFilterError: if both &#39;only&#39; and &#39;ignore&#39; are provided, or\</span>
+<span class="sd">            if they contain names that are not fields in the object</span>
+
 <span class="sd">        :return: object data as a dict</span>
 <span class="sd">        :rtype: dict</span>
 <span class="sd">        &quot;&quot;&quot;</span>
-        <span class="k">return</span> <span class="n">_obj_to_dict</span><span class="p">(</span><span class="n">obj</span> <span class="k">if</span> <span class="n">obj</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">obj</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="n">_obj_to_dict</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_get_obj</span><span class="p">(</span><span class="n">obj</span><span class="p">),</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">,</span> <span class="n">copy_values</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></div>
 
 <div class="viewcode-block" id="Serializer.validate_dict"><a class="viewcode-back" href="../../versionedobj.html#versionedobj.serializer.Serializer.validate_dict">[docs]</a>    <span class="k">def</span> <span class="nf">validate_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">attrs</span><span class="p">,</span> <span class="n">obj</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">only</span><span class="o">=</span><span class="p">[],</span> <span class="n">ignore</span><span class="o">=</span><span class="p">[]):</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
-<span class="sd">        Validate a versioned object in dict form.</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Validate a versioned object in dict form, including the items in any ListField. Data</span>
+<span class="sd">        with a different version is migrated before it is validated (this does not change the dict).</span>
 
 <span class="sd">        :param dict attrs: dict to validate</span>
 <span class="sd">        :param obj: VersionedObject instance you want to validate the dict against. If unset,\</span>
@@ -140,15 +281,26 @@
 
 <span class="sd">        :raises versionedobj.exceptions.InputValidationError: if the dict contains\</span>
 <span class="sd">            fields that are not found in this object, or if the dict is missing\</span>
-<span class="sd">            fields that are found in this object.</span>
+<span class="sd">            fields that are found in this object, or if a ListField contains invalid items,\</span>
+<span class="sd">            or if the data can&#39;t be migrated to the current version.</span>
 
 <span class="sd">        :raises versionedobj.exceptions.InvalidFilterError: if both &#39;only&#39; and &#39;ignore&#39; are provided.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
-        <span class="k">if</span> <span class="n">only</span> <span class="ow">and</span> <span class="n">ignore</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">InvalidFilterError</span><span class="p">(</span><span class="s2">&quot;Cannot use both &#39;only&#39; and &#39;ignore&#39;&quot;</span><span class="p">)</span>
+        <span class="n">_check_filters</span><span class="p">(</span><span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">)</span>
+        <span class="n">_check_dict</span><span class="p">(</span><span class="n">attrs</span><span class="p">)</span>
+        <span class="n">obj</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_obj</span><span class="p">(</span><span class="n">obj</span><span class="p">)</span>
 
-        <span class="n">obj</span> <span class="o">=</span> <span class="n">obj</span> <span class="k">if</span> <span class="n">obj</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">obj</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">_</span><span class="p">,</span> <span class="n">attrs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_migrate</span><span class="p">(</span><span class="n">attrs</span><span class="p">,</span> <span class="n">obj</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_plan_load</span><span class="p">(</span><span class="n">attrs</span><span class="p">,</span> <span class="n">obj</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">,</span> <span class="n">copy_values</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">MigrationError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">InputValidationError</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span> <span class="kn">from</span> <span class="nn">e</span></div>
 
+    <span class="k">def</span> <span class="nf">_validate_names</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">attrs</span><span class="p">,</span> <span class="n">obj</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Check that the field names in a dict match the field names in a versioned object. This</span>
+<span class="sd">        does not check the contents of ListFields.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
         <span class="c1"># Create a map of all object attribute names, to track which attributes have</span>
         <span class="c1"># also been seen in the dict</span>
         <span class="n">obj_attrs_loaded</span> <span class="o">=</span> <span class="p">{}</span>
@@ -160,19 +312,36 @@
             <span class="n">obj_attrs_loaded</span><span class="p">[</span><span class="n">dotname</span><span class="p">]</span> <span class="o">=</span> <span class="kc">False</span>
 
         <span class="c1"># Now, walk through all attributes in the dict</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">_walk_dict_attrs</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="n">attrs</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">):</span>
-                <span class="n">dotname</span> <span class="o">=</span> <span class="n">field</span><span class="o">.</span><span class="n">dot_name</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">_walk_dict_attrs</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="n">attrs</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">):</span>
+            <span class="n">dotname</span> <span class="o">=</span> <span class="n">field</span><span class="o">.</span><span class="n">dot_name</span><span class="p">()</span>
 
-                <span class="k">if</span> <span class="s1">&#39;version&#39;</span> <span class="o">==</span> <span class="n">dotname</span><span class="p">:</span>
-                    <span class="k">continue</span>
+            <span class="k">if</span> <span class="s1">&#39;version&#39;</span> <span class="o">==</span> <span class="n">dotname</span><span class="p">:</span>
+                <span class="k">continue</span>
 
-                <span class="k">if</span> <span class="n">dotname</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">obj_attrs_loaded</span><span class="p">:</span>
-                    <span class="k">raise</span> <span class="n">InputValidationError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Unrecognized attribute name &#39;</span><span class="si">{</span><span class="n">dotname</span><span class="si">}</span><span class="s2">&#39; in dict&quot;</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">field</span><span class="o">.</span><span class="n">is_new_object</span><span class="p">:</span>
+                <span class="c1"># The object doesn&#39;t contain these fields yet</span>
+                <span class="n">obj_attrs_loaded</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">dotname</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+                <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">_walk_obj_attrs</span><span class="p">(</span><span class="n">field</span><span class="o">.</span><span class="n">value</span><span class="p">):</span>
+                    <span class="n">nested_dotname</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">dotname</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">f</span><span class="o">.</span><span class="n">dot_name</span><span class="p">()</span><span class="si">}</span><span class="s2">&quot;</span>
+                    <span class="k">if</span> <span class="ow">not</span> <span class="n">_field_should_be_skipped</span><span class="p">(</span><span class="n">nested_dotname</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">):</span>
+                        <span class="n">obj_attrs_loaded</span><span class="p">[</span><span class="n">nested_dotname</span><span class="p">]</span> <span class="o">=</span> <span class="kc">False</span>
 
-                <span class="n">obj_attrs_loaded</span><span class="p">[</span><span class="n">dotname</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
-        <span class="k">except</span> <span class="ne">AttributeError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">InputValidationError</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span>
+                <span class="k">continue</span>
+
+            <span class="k">if</span> <span class="n">field</span><span class="o">.</span><span class="n">value</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">field</span><span class="o">.</span><span class="n">parent_obj</span><span class="o">.</span><span class="vm">__dict__</span><span class="p">[</span><span class="n">field</span><span class="o">.</span><span class="n">fieldname</span><span class="p">],</span> <span class="n">VersionedObject</span><span class="p">):</span>
+                <span class="c1"># Nested object is None in the dict, so none of the fields inside it are expected</span>
+                <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">obj_attrs_loaded</span><span class="p">:</span>
+                    <span class="k">if</span> <span class="n">n</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">dotname</span> <span class="o">+</span> <span class="s1">&#39;.&#39;</span><span class="p">):</span>
+                        <span class="n">obj_attrs_loaded</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
+
+                <span class="k">continue</span>
+
+            <span class="k">if</span> <span class="n">dotname</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">obj_attrs_loaded</span><span class="p">:</span>
+                <span class="c1"># The name is valid, but there is a single value instead of a nested object</span>
+                <span class="k">raise</span> <span class="n">InputValidationError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Expected a dict for nested object &#39;</span><span class="si">{</span><span class="n">dotname</span><span class="si">}</span><span class="s2">&#39;, &quot;</span>
+                                           <span class="sa">f</span><span class="s2">&quot;got </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">field</span><span class="o">.</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+
+            <span class="n">obj_attrs_loaded</span><span class="p">[</span><span class="n">dotname</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
 
         <span class="c1"># See if any fields were missing from the dict</span>
         <span class="n">missing</span> <span class="o">=</span> <span class="p">[]</span>
@@ -181,56 +350,170 @@
                 <span class="n">missing</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
 
         <span class="k">if</span> <span class="n">missing</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">InputValidationError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Attributes missing from dict: </span><span class="si">{</span><span class="s1">&#39;,&#39;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">missing</span><span class="p">)</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span></div>
+            <span class="k">raise</span> <span class="n">InputValidationError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Attributes missing from dict: </span><span class="si">{</span><span class="s1">&#39;,&#39;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">missing</span><span class="p">)</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
 
 <div class="viewcode-block" id="Serializer.from_dict"><a class="viewcode-back" href="../../versionedobj.html#versionedobj.serializer.Serializer.from_dict">[docs]</a>    <span class="k">def</span> <span class="nf">from_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">attrs</span><span class="p">,</span> <span class="n">obj</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">validate</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">only</span><span class="o">=</span><span class="p">[],</span> <span class="n">ignore</span><span class="o">=</span><span class="p">[]):</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
-<span class="sd">        Populate instance attributes of a VersionedObjbect instance, with object data from a dict.</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Populate instance attributes of a VersionedObject instance, with object data from a dict.</span>
+<span class="sd">        The values are copied, so changing the object does not affect the dict.</span>
 
 <span class="sd">        :param dict attrs: dict containing object data</span>
 <span class="sd">        :param obj: VersionedObject instance to populate. If unset,\</span>
 <span class="sd">                    object passed to __init__ will be used instead</span>
 <span class="sd">        :param bool validate: If false, pre-validation will be skipped for the input data.\</span>
 <span class="sd">            This may be useful if you want to load a partial object that is missing some fields,\</span>
-<span class="sd">            and don&#39;t want to mess with filtering.</span>
+<span class="sd">            and don&#39;t want to mess with filtering. Unrecognized field names are still rejected.</span>
 <span class="sd">        :param list only: Whitelist of field names to load (cannot be used with blacklist)</span>
 <span class="sd">        :param list ignore: Blacklist of field names to ignore (cannot be used with whitelist)</span>
 
-<span class="sd">        :raises versionedobj.exceptions.InputValidationError: if validation of input data fails.</span>
+<span class="sd">        :raises versionedobj.exceptions.InputValidationError: if validation of input data fails, or if the\</span>
+<span class="sd">            input data is not a dict.</span>
 <span class="sd">        :raises versionedobj.exceptions.InvalidFilterError: if both &#39;only&#39; and &#39;ignore&#39; are provided.</span>
+<span class="sd">        :raises versionedobj.exceptions.MigrationError: if the data has a different version, and cannot be\</span>
+<span class="sd">            migrated to the current version. The object is not changed in this case.</span>
 
 <span class="sd">        :return: MigrationResult object describing the object migration that was peformed, or\</span>
 <span class="sd">            None if no object migrations were required</span>
 <span class="sd">        :rtype: MigrationResult</span>
 <span class="sd">        &quot;&quot;&quot;</span>
-        <span class="k">if</span> <span class="n">only</span> <span class="ow">and</span> <span class="n">ignore</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">InvalidFilterError</span><span class="p">(</span><span class="s2">&quot;Cannot use both &#39;only&#39; and &#39;ignore&#39;&quot;</span><span class="p">)</span>
+        <span class="n">_check_filters</span><span class="p">(</span><span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">)</span>
+        <span class="n">_check_dict</span><span class="p">(</span><span class="n">attrs</span><span class="p">)</span>
+        <span class="n">obj</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_obj</span><span class="p">(</span><span class="n">obj</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_load</span><span class="p">(</span><span class="n">attrs</span><span class="p">,</span> <span class="n">obj</span><span class="p">,</span> <span class="n">validate</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">)</span></div>
 
-        <span class="n">obj</span> <span class="o">=</span> <span class="n">obj</span> <span class="k">if</span> <span class="n">obj</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">obj</span>
+    <span class="k">def</span> <span class="nf">_load</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">attrs</span><span class="p">,</span> <span class="n">obj</span><span class="p">,</span> <span class="n">validate</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">only</span><span class="o">=</span><span class="p">[],</span> <span class="n">ignore</span><span class="o">=</span><span class="p">[],</span> <span class="n">copy_values</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+        <span class="n">migration_result</span><span class="p">,</span> <span class="n">attrs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_migrate</span><span class="p">(</span><span class="n">attrs</span><span class="p">,</span> <span class="n">obj</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">migration_result</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="c1"># Migration functions might add values that are also used somewhere else</span>
+            <span class="n">copy_values</span> <span class="o">=</span> <span class="kc">True</span>
 
-        <span class="n">version</span> <span class="o">=</span> <span class="n">obj</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">&#39;version&#39;</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-        <span class="n">migration_result</span><span class="p">,</span> <span class="n">attrs</span> <span class="o">=</span> <span class="n">obj</span><span class="o">.</span><span class="n">_vobj__migrate</span><span class="p">(</span><span class="n">version</span><span class="p">,</span> <span class="n">attrs</span><span class="p">)</span>
-        <span class="k">if</span> <span class="p">(</span><span class="n">migration_result</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span><span class="ow">not</span> <span class="n">migration_result</span><span class="o">.</span><span class="n">success</span><span class="p">):</span>
-            <span class="k">return</span> <span class="n">migration_result</span>
+        <span class="c1"># Everything is checked before changing the object, so that nothing is loaded if the dict</span>
+        <span class="c1"># contains invalid list items, or unrecognized names (these are always rejected, even</span>
+        <span class="c1"># without validation)</span>
+        <span class="n">plan</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_plan_load</span><span class="p">(</span><span class="n">attrs</span><span class="p">,</span> <span class="n">obj</span><span class="p">,</span> <span class="n">validate</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">,</span> <span class="n">copy_values</span><span class="p">)</span>
 
-        <span class="k">if</span> <span class="n">validate</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">validate_dict</span><span class="p">(</span><span class="n">attrs</span><span class="p">,</span> <span class="n">obj</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">)</span>
+        <span class="c1"># User-defined from_dict methods might fail, so call them before changing anything else</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_load_custom_values</span><span class="p">(</span><span class="n">plan</span><span class="o">.</span><span class="n">custom_values</span><span class="p">,</span> <span class="n">copy_values</span><span class="p">)</span>
 
-        <span class="c1"># Delete version field from dict, if it exists</span>
-        <span class="k">if</span> <span class="s1">&#39;version&#39;</span> <span class="ow">in</span> <span class="n">attrs</span><span class="p">:</span>
-            <span class="k">del</span> <span class="n">attrs</span><span class="p">[</span><span class="s1">&#39;version&#39;</span><span class="p">]</span>
+        <span class="k">for</span> <span class="n">parent_obj</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">plan</span><span class="o">.</span><span class="n">values</span><span class="p">:</span>
+            <span class="nb">setattr</span><span class="p">(</span><span class="n">parent_obj</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
 
-        <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">_walk_dict_attrs</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="n">attrs</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">):</span>
-            <span class="n">val</span> <span class="o">=</span> <span class="n">field</span><span class="o">.</span><span class="n">get_obj_field</span><span class="p">(</span><span class="n">obj</span><span class="p">)</span>
-            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">val</span><span class="p">,</span> <span class="n">CustomValue</span><span class="p">):</span>
-                <span class="n">val</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">field</span><span class="o">.</span><span class="n">value</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">load_func</span> <span class="ow">in</span> <span class="n">plan</span><span class="o">.</span><span class="n">load_funcs</span><span class="p">:</span>
+            <span class="n">load_func</span><span class="p">()</span>
+
+        <span class="k">return</span> <span class="n">migration_result</span>
+
+    <span class="k">def</span> <span class="nf">_plan_load</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">attrs</span><span class="p">,</span> <span class="n">obj</span><span class="p">,</span> <span class="n">validate</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">,</span> <span class="n">copy_values</span><span class="p">):</span>
+        <span class="n">plan</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">only</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">ignore</span><span class="p">:</span>
+            <span class="n">plan</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_plan_load_unfiltered</span><span class="p">(</span><span class="n">attrs</span><span class="p">,</span> <span class="n">obj</span><span class="p">,</span> <span class="n">validate</span><span class="p">,</span> <span class="n">copy_values</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">plan</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">validate</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_validate_names</span><span class="p">(</span><span class="n">attrs</span><span class="p">,</span> <span class="n">obj</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">)</span>
+
+            <span class="n">plan</span> <span class="o">=</span> <span class="n">_LoadPlan</span><span class="p">()</span>
+            <span class="n">attrs</span> <span class="o">=</span> <span class="p">{</span><span class="n">n</span><span class="p">:</span> <span class="n">attrs</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">attrs</span> <span class="k">if</span> <span class="n">n</span> <span class="o">!=</span> <span class="s1">&#39;version&#39;</span><span class="p">}</span>
+
+            <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">_walk_dict_attrs</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="n">attrs</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">):</span>
+                <span class="n">val</span> <span class="o">=</span> <span class="n">field</span><span class="o">.</span><span class="n">parent_obj</span><span class="o">.</span><span class="vm">__dict__</span><span class="p">[</span><span class="n">field</span><span class="o">.</span><span class="n">fieldname</span><span class="p">]</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">val</span><span class="p">,</span> <span class="n">CustomValue</span><span class="p">):</span>
+                    <span class="n">plan</span><span class="o">.</span><span class="n">custom_values</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">field</span><span class="o">.</span><span class="n">parent_obj</span><span class="p">,</span> <span class="n">field</span><span class="o">.</span><span class="n">fieldname</span><span class="p">,</span> <span class="n">val</span><span class="p">,</span> <span class="n">field</span><span class="o">.</span><span class="n">value</span><span class="p">))</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">value</span> <span class="o">=</span> <span class="n">_copy_value</span><span class="p">(</span><span class="n">field</span><span class="o">.</span><span class="n">value</span><span class="p">)</span> <span class="k">if</span> <span class="n">copy_values</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">field</span><span class="o">.</span><span class="n">is_new_object</span> <span class="k">else</span> <span class="n">field</span><span class="o">.</span><span class="n">value</span>
+                    <span class="n">plan</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">field</span><span class="o">.</span><span class="n">parent_obj</span><span class="p">,</span> <span class="n">field</span><span class="o">.</span><span class="n">fieldname</span><span class="p">,</span> <span class="n">value</span><span class="p">))</span>
+
+        <span class="c1"># Check the contents of ListFields after all names have been checked</span>
+        <span class="n">custom_values</span> <span class="o">=</span> <span class="n">plan</span><span class="o">.</span><span class="n">custom_values</span>
+        <span class="n">plan</span><span class="o">.</span><span class="n">custom_values</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">custom_value</span> <span class="ow">in</span> <span class="n">custom_values</span><span class="p">:</span>
+            <span class="n">load_func</span> <span class="o">=</span> <span class="n">custom_value</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">_vobj__prepare_load</span><span class="p">(</span><span class="n">custom_value</span><span class="p">[</span><span class="mi">3</span><span class="p">],</span> <span class="n">copy_values</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">load_func</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">plan</span><span class="o">.</span><span class="n">custom_values</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">custom_value</span><span class="p">)</span>
             <span class="k">else</span><span class="p">:</span>
-                <span class="n">field</span><span class="o">.</span><span class="n">set_obj_field</span><span class="p">(</span><span class="n">obj</span><span class="p">)</span>
+                <span class="n">plan</span><span class="o">.</span><span class="n">load_funcs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">load_func</span><span class="p">)</span>
 
-        <span class="k">return</span> <span class="n">migration_result</span></div>
+        <span class="k">return</span> <span class="n">plan</span>
+
+    <span class="k">def</span> <span class="nf">_plan_load_unfiltered</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">attrs</span><span class="p">,</span> <span class="n">obj</span><span class="p">,</span> <span class="n">validate</span><span class="p">,</span> <span class="n">copy_values</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Check data and create a _LoadPlan in a single pass. This is a lot faster than the general</span>
+<span class="sd">        method in _plan_load, because the full names of fields are not needed.</span>
+
+<span class="sd">        :return: _LoadPlan instance, or None if there might be anything wrong with the data. The\</span>
+<span class="sd">            general method must be used in this case, which also provides the error messages.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">plan</span> <span class="o">=</span> <span class="n">_LoadPlan</span><span class="p">()</span>
+        <span class="n">stack</span> <span class="o">=</span> <span class="p">[(</span><span class="n">obj</span><span class="p">,</span> <span class="n">attrs</span><span class="p">)]</span>
+
+        <span class="k">while</span> <span class="n">stack</span><span class="p">:</span>
+            <span class="n">parent_obj</span><span class="p">,</span> <span class="n">attrs</span> <span class="o">=</span> <span class="n">stack</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+            <span class="n">fields</span> <span class="o">=</span> <span class="n">_get_instance_fields</span><span class="p">(</span><span class="n">parent_obj</span><span class="p">)</span>
+            <span class="n">num_missing</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">fields</span><span class="p">)</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">attrs</span><span class="p">)</span>
+
+            <span class="k">if</span> <span class="n">parent_obj</span> <span class="ow">is</span> <span class="n">obj</span><span class="p">:</span>
+                <span class="c1"># Not loaded, and doesn&#39;t have to be in the dict</span>
+                <span class="n">num_missing</span> <span class="o">+=</span> <span class="p">(</span><span class="s1">&#39;version&#39;</span> <span class="ow">in</span> <span class="n">attrs</span><span class="p">)</span> <span class="o">-</span> <span class="p">(</span><span class="s1">&#39;version&#39;</span> <span class="ow">in</span> <span class="n">fields</span><span class="p">)</span>
+
+            <span class="k">if</span> <span class="n">validate</span> <span class="ow">and</span> <span class="n">num_missing</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="k">return</span> <span class="kc">None</span>
+
+            <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">attrs</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">n</span> <span class="o">==</span> <span class="s1">&#39;version&#39;</span> <span class="ow">and</span> <span class="n">parent_obj</span> <span class="ow">is</span> <span class="n">obj</span><span class="p">:</span>
+                    <span class="k">continue</span>
+
+                <span class="k">if</span> <span class="n">n</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">fields</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="kc">None</span>
+
+                <span class="n">value</span> <span class="o">=</span> <span class="n">attrs</span><span class="p">[</span><span class="n">n</span><span class="p">]</span>
+                <span class="n">old_value</span> <span class="o">=</span> <span class="n">fields</span><span class="p">[</span><span class="n">n</span><span class="p">]</span>
+                <span class="n">is_simple</span> <span class="o">=</span> <span class="nb">type</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="ow">in</span> <span class="n">_SIMPLE_TYPES</span>
+
+                <span class="k">if</span> <span class="nb">type</span><span class="p">(</span><span class="n">old_value</span><span class="p">)</span> <span class="ow">in</span> <span class="n">_SIMPLE_TYPES</span> <span class="ow">and</span> <span class="n">is_simple</span><span class="p">:</span>
+                    <span class="n">plan</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">parent_obj</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">value</span><span class="p">))</span>
+
+                <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">old_value</span><span class="p">,</span> <span class="n">CustomValue</span><span class="p">):</span>
+                    <span class="n">plan</span><span class="o">.</span><span class="n">custom_values</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">parent_obj</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">old_value</span><span class="p">,</span> <span class="n">value</span><span class="p">))</span>
+
+                <span class="k">elif</span> <span class="ow">not</span> <span class="n">is_simple</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">):</span>
+                    <span class="n">nested_obj</span> <span class="o">=</span> <span class="n">old_value</span>
+                    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">old_value</span><span class="p">,</span> <span class="n">VersionedObject</span><span class="p">):</span>
+                        <span class="n">nested_obj</span> <span class="o">=</span> <span class="n">parent_obj</span><span class="o">.</span><span class="n">_vobj__create_nested</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+                        <span class="k">if</span> <span class="n">nested_obj</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                            <span class="n">plan</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">parent_obj</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">nested_obj</span><span class="p">))</span>
+
+                    <span class="k">if</span> <span class="n">nested_obj</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                        <span class="n">stack</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">nested_obj</span><span class="p">,</span> <span class="n">value</span><span class="p">))</span>
+                    <span class="k">else</span><span class="p">:</span>
+                        <span class="n">plan</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">parent_obj</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">_copy_value</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">if</span> <span class="n">copy_values</span> <span class="k">else</span> <span class="n">value</span><span class="p">))</span>
+
+                <span class="k">elif</span> <span class="n">validate</span> <span class="ow">and</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">old_value</span><span class="p">,</span> <span class="n">VersionedObject</span><span class="p">):</span>
+                    <span class="k">return</span> <span class="kc">None</span>
+
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">plan</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">parent_obj</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">_copy_value</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">if</span> <span class="n">copy_values</span> <span class="k">else</span> <span class="n">value</span><span class="p">))</span>
+
+        <span class="k">return</span> <span class="n">plan</span>
+
+    <span class="k">def</span> <span class="nf">_load_custom_values</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">custom_values</span><span class="p">,</span> <span class="n">copy_values</span><span class="p">):</span>
+        <span class="n">backups</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">parent_obj</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">val</span><span class="p">,</span> <span class="n">attrs</span> <span class="ow">in</span> <span class="n">custom_values</span><span class="p">:</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="n">backups</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">parent_obj</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">copy</span><span class="o">.</span><span class="n">deepcopy</span><span class="p">(</span><span class="n">val</span><span class="p">)))</span>
+                <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+                    <span class="c1"># Can&#39;t be copied, so there is no way to restore it</span>
+                    <span class="k">pass</span>
+
+                <span class="n">val</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">_copy_value</span><span class="p">(</span><span class="n">attrs</span><span class="p">)</span> <span class="k">if</span> <span class="n">copy_values</span> <span class="k">else</span> <span class="n">attrs</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">BaseException</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">parent_obj</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">backup</span> <span class="ow">in</span> <span class="n">backups</span><span class="p">:</span>
+                <span class="nb">setattr</span><span class="p">(</span><span class="n">parent_obj</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">backup</span><span class="p">)</span>
+
+            <span class="k">raise</span>
 
 <div class="viewcode-block" id="Serializer.to_json"><a class="viewcode-back" href="../../versionedobj.html#versionedobj.serializer.Serializer.to_json">[docs]</a>    <span class="k">def</span> <span class="nf">to_json</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">obj</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">only</span><span class="o">=</span><span class="p">[],</span> <span class="n">ignore</span><span class="o">=</span><span class="p">[]):</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+        <span class="sd">&quot;&quot;&quot;</span>
 <span class="sd">        Generate a JSON string containing all data from a VersionedObject instance</span>
 
 <span class="sd">        :param int indent: Indentation level to use, in columns. If None, everything will be on one line.</span>
@@ -242,10 +525,16 @@
 <span class="sd">        :return: Object data as a JSON string</span>
 <span class="sd">        :rtype: str</span>
 <span class="sd">        &quot;&quot;&quot;</span>
-        <span class="k">return</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">to_dict</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">),</span> <span class="n">indent</span><span class="o">=</span><span class="n">indent</span><span class="p">)</span></div>
+        <span class="k">if</span> <span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="n">to_dict</span> <span class="ow">is</span> <span class="n">Serializer</span><span class="o">.</span><span class="n">to_dict</span><span class="p">:</span>
+            <span class="c1"># No need to copy anything, since the dict is not used after this</span>
+            <span class="n">attrs</span> <span class="o">=</span> <span class="n">_obj_to_dict</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_get_obj</span><span class="p">(</span><span class="n">obj</span><span class="p">),</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">attrs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">to_dict</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">attrs</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="n">indent</span><span class="p">)</span></div>
 
 <div class="viewcode-block" id="Serializer.from_json"><a class="viewcode-back" href="../../versionedobj.html#versionedobj.serializer.Serializer.from_json">[docs]</a>    <span class="k">def</span> <span class="nf">from_json</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">jsonstr</span><span class="p">,</span> <span class="n">obj</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">validate</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">only</span><span class="o">=</span><span class="p">[],</span> <span class="n">ignore</span><span class="o">=</span><span class="p">[]):</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+        <span class="sd">&quot;&quot;&quot;</span>
 <span class="sd">        Populate instance attributes of a VersionedObject instance with object data from a JSON string.</span>
 
 <span class="sd">        :param str jsonstr: JSON string to load</span>
@@ -253,13 +542,16 @@
 <span class="sd">            will be used instead</span>
 <span class="sd">        :param bool validate: If false, pre-validation will be skipped for the input data.\</span>
 <span class="sd">            This may be useful if you want to load a partial object that is missing some fields,\</span>
-<span class="sd">            and don&#39;t want to mess with filtering.</span>
+<span class="sd">            and don&#39;t want to mess with filtering. Unrecognized field names are still rejected.</span>
 <span class="sd">        :param list only: Whitelist of field names to load (cannot be used with blacklist)</span>
 <span class="sd">        :param list ignore: Blacklist of field names to ignore (cannot be used with whitelist)</span>
 
-<span class="sd">        :raises versionedobj.exceptions.InputValidationError: if validation of input data fails.</span>
+<span class="sd">        :raises versionedobj.exceptions.InputValidationError: if validation of input data fails, or if the\</span>
+<span class="sd">            input data is not a dict.</span>
 <span class="sd">        :raises versionedobj.exceptions.LoadObjectError: if JSON parsing fails</span>
 <span class="sd">        :raises versionedobj.exceptions.InvalidFilterError: if both &#39;only&#39; and &#39;ignore&#39; are provided.</span>
+<span class="sd">        :raises versionedobj.exceptions.MigrationError: if the data has a different version, and cannot be\</span>
+<span class="sd">            migrated to the current version. The object is not changed in this case.</span>
 
 <span class="sd">        :return: MigrationResult object describing the object migration that was peformed, or\</span>
 <span class="sd">            None if no object migrations were required</span>
@@ -267,14 +559,21 @@
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">d</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">jsonstr</span><span class="p">)</span>
-        <span class="k">except</span> <span class="n">JSONDecodeError</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">LoadObjectError</span><span class="p">(</span><span class="s2">&quot;JSON decode failure&quot;</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">RecursionError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">LoadObjectError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;JSON decode failure: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span> <span class="kn">from</span> <span class="nn">e</span>
 
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">obj</span><span class="p">,</span> <span class="n">validate</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">)</span></div>
+        <span class="k">if</span> <span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="n">from_dict</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">Serializer</span><span class="o">.</span><span class="n">from_dict</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">obj</span><span class="p">,</span> <span class="n">validate</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">)</span>
+
+        <span class="c1"># No need to copy anything, since the parsed data is not used by anything else</span>
+        <span class="n">_check_filters</span><span class="p">(</span><span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">)</span>
+        <span class="n">_check_dict</span><span class="p">(</span><span class="n">d</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_load</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_obj</span><span class="p">(</span><span class="n">obj</span><span class="p">),</span> <span class="n">validate</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">,</span> <span class="n">copy_values</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span></div>
 
 <div class="viewcode-block" id="Serializer.to_file"><a class="viewcode-back" href="../../versionedobj.html#versionedobj.serializer.Serializer.to_file">[docs]</a>    <span class="k">def</span> <span class="nf">to_file</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">filename</span><span class="p">,</span> <span class="n">obj</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">only</span><span class="o">=</span><span class="p">[],</span> <span class="n">ignore</span><span class="o">=</span><span class="p">[]):</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
-<span class="sd">        Save VersionedObject instance data to a JSON file</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Save VersionedObject instance data to a JSON file. If the file already exists, then it is only</span>
+<span class="sd">        replaced after the new data has been completely written, if possible.</span>
 
 <span class="sd">        :param str filename: Name of file to write</span>
 <span class="sd">        :param obj: VersionedObject instance to serialize. If unset, object passed to __init__\</span>
@@ -283,11 +582,13 @@
 <span class="sd">        :param list only: Whitelist of field names to serialize (cannot be used with blacklist)</span>
 <span class="sd">        :param list ignore: Blacklist of field names to ignore (cannot be used with whitelist)</span>
 <span class="sd">        &quot;&quot;&quot;</span>
-        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">filename</span><span class="p">,</span> <span class="s1">&#39;w&#39;</span><span class="p">)</span> <span class="k">as</span> <span class="n">fh</span><span class="p">:</span>
-            <span class="n">fh</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">to_json</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="n">indent</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">))</span></div>
+        <span class="c1"># Serialize before opening the file, since opening it erases the existing contents</span>
+        <span class="n">jsonstr</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">to_json</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="n">indent</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">)</span>
+
+        <span class="n">_write_file</span><span class="p">(</span><span class="n">filename</span><span class="p">,</span> <span class="n">jsonstr</span><span class="p">)</span></div>
 
 <div class="viewcode-block" id="Serializer.from_file"><a class="viewcode-back" href="../../versionedobj.html#versionedobj.serializer.Serializer.from_file">[docs]</a>    <span class="k">def</span> <span class="nf">from_file</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">filename</span><span class="p">,</span> <span class="n">obj</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">validate</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">only</span><span class="o">=</span><span class="p">[],</span> <span class="n">ignore</span><span class="o">=</span><span class="p">[]):</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+        <span class="sd">&quot;&quot;&quot;</span>
 <span class="sd">        Populate instance attributes of a VersionedObject instance with object data from a JSON file.</span>
 
 <span class="sd">        :param str filename: Name of file to load</span>
@@ -295,40 +596,61 @@
 <span class="sd">            be used instead</span>
 <span class="sd">        :param bool validate: If false, pre-validation will be skipped for the input data.\</span>
 <span class="sd">            This may be useful if you want to load a partial object that is missing some fields,\</span>
-<span class="sd">            and don&#39;t want to mess with filtering.</span>
+<span class="sd">            and don&#39;t want to mess with filtering. Unrecognized field names are still rejected.</span>
 <span class="sd">        :param list only: Whitelist of field names to load (cannot be used with blacklist)</span>
 <span class="sd">        :param list ignore: Blacklist of field names to ignore (cannot be used with whitelist)</span>
 
-<span class="sd">        :raises versionedobj.exceptions.InputValidationError: if validation of input data fails.</span>
+<span class="sd">        :raises versionedobj.exceptions.InputValidationError: if validation of input data fails, or if the\</span>
+<span class="sd">            input data is not a dict.</span>
 <span class="sd">        :raises versionedobj.exceptions.LoadObjectError: if JSON parsing fails</span>
 <span class="sd">        :raises versionedobj.exceptions.InvalidFilterError: if both &#39;only&#39; and &#39;ignore&#39; are provided.</span>
+<span class="sd">        :raises versionedobj.exceptions.MigrationError: if the data has a different version, and cannot be\</span>
+<span class="sd">            migrated to the current version. The object is not changed in this case.</span>
 
 <span class="sd">        :return: MigrationResult object describing the object migration that was peformed, or\</span>
 <span class="sd">            None if no object migrations were required</span>
 <span class="sd">        :rtype: MigrationResult</span>
 <span class="sd">        &quot;&quot;&quot;</span>
-        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">filename</span><span class="p">,</span> <span class="s1">&#39;r&#39;</span><span class="p">)</span> <span class="k">as</span> <span class="n">fh</span><span class="p">:</span>
-            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">from_json</span><span class="p">(</span><span class="n">fh</span><span class="o">.</span><span class="n">read</span><span class="p">(),</span> <span class="n">obj</span><span class="p">,</span> <span class="n">validate</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">)</span></div>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="c1"># Same as utf-8, except that it allows a byte order mark, which some programs add</span>
+            <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">filename</span><span class="p">,</span> <span class="s1">&#39;r&#39;</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s1">&#39;utf-8-sig&#39;</span><span class="p">)</span> <span class="k">as</span> <span class="n">fh</span><span class="p">:</span>
+                <span class="n">jsonstr</span> <span class="o">=</span> <span class="n">fh</span><span class="o">.</span><span class="n">read</span><span class="p">()</span>
+        <span class="k">except</span> <span class="ne">UnicodeDecodeError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">LoadObjectError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;File is not valid UTF-8: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span> <span class="kn">from</span> <span class="nn">e</span>
+
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">from_json</span><span class="p">(</span><span class="n">jsonstr</span><span class="p">,</span> <span class="n">obj</span><span class="p">,</span> <span class="n">validate</span><span class="p">,</span> <span class="n">only</span><span class="p">,</span> <span class="n">ignore</span><span class="p">)</span></div>
 
 <div class="viewcode-block" id="Serializer.reset_to_defaults"><a class="viewcode-back" href="../../versionedobj.html#versionedobj.serializer.Serializer.reset_to_defaults">[docs]</a>    <span class="k">def</span> <span class="nf">reset_to_defaults</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">obj</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+        <span class="sd">&quot;&quot;&quot;</span>
 <span class="sd">        Resets instance attribute values of a VersionedObject instance back to the</span>
 <span class="sd">        default values defined in the matching class attributes.</span>
 
 <span class="sd">        :param obj: VersionedObject instance to reset. If unset, object passed to __init__\</span>
 <span class="sd">            will be used instead</span>
 <span class="sd">        &quot;&quot;&quot;</span>
-        <span class="n">obj</span> <span class="o">=</span> <span class="n">obj</span> <span class="k">if</span> <span class="n">obj</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">obj</span>
+        <span class="n">obj</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_obj</span><span class="p">(</span><span class="n">obj</span><span class="p">)</span>
         <span class="n">obj</span><span class="o">.</span><span class="n">_vobj__populate_instance</span><span class="p">()</span></div></div>
 
 
 <div class="viewcode-block" id="FileLoader"><a class="viewcode-back" href="../../versionedobj.html#versionedobj.serializer.FileLoader">[docs]</a><span class="k">class</span> <span class="nc">FileLoader</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+    <span class="sd">&quot;&quot;&quot;</span>
 <span class="sd">    Context manager for modifying object data saved to a JSON file. Deserializes</span>
 <span class="sd">    the object on entry, if it exists, allowing you to modify the deserialized object, and</span>
-<span class="sd">    serializes the changed object data back to the same file on exit.</span>
+<span class="sd">    serializes the changed object data back to the same file on exit. If an exception is</span>
+<span class="sd">    raised inside the &#39;with&#39; block, then nothing is saved, and the file is not modified.</span>
+
+<span class="sd">    :raises versionedobj.exceptions.LoadObjectError: on entry, if the file contains invalid JSON.\</span>
+<span class="sd">        The file is not modified in this case.</span>
+<span class="sd">    :raises versionedobj.exceptions.MigrationError: on entry, if the saved object could not be\</span>
+<span class="sd">        migrated to the current version. The file is not modified in this case.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
-<div class="viewcode-block" id="FileLoader.__init__"><a class="viewcode-back" href="../../versionedobj.html#versionedobj.serializer.FileLoader.__init__">[docs]</a>    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance_or_class</span><span class="p">,</span> <span class="n">filename</span><span class="p">):</span>
+<div class="viewcode-block" id="FileLoader.__init__"><a class="viewcode-back" href="../../versionedobj.html#versionedobj.serializer.FileLoader.__init__">[docs]</a>    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance_or_class</span><span class="p">,</span> <span class="n">filename</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        :param instance_or_class: VersionedObject instance to use, or a class to create an instance of</span>
+<span class="sd">        :param str filename: Name of file to load and save</span>
+<span class="sd">        :param int indent: Indentation level to use when saving, in columns. If None, everything will\</span>
+<span class="sd">            be on one line.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">instance_or_class</span><span class="p">,</span> <span class="n">VersionedObject</span><span class="p">):</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">obj</span> <span class="o">=</span> <span class="n">instance_or_class</span>
         <span class="k">elif</span> <span class="n">inspect</span><span class="o">.</span><span class="n">isclass</span><span class="p">(</span><span class="n">instance_or_class</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">issubclass</span><span class="p">(</span><span class="n">instance_or_class</span><span class="p">,</span> <span class="n">VersionedObject</span><span class="p">):</span>
@@ -337,6 +659,7 @@
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;First argument must be a VersionedObject instance or class object&quot;</span><span class="p">)</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">filename</span> <span class="o">=</span> <span class="n">filename</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">indent</span> <span class="o">=</span> <span class="n">indent</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">serializer</span> <span class="o">=</span> <span class="n">Serializer</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">obj</span><span class="p">)</span></div>
 
     <span class="k">def</span> <span class="fm">__enter__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
@@ -346,7 +669,9 @@
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">obj</span>
 
     <span class="k">def</span> <span class="fm">__exit__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">exc_type</span><span class="p">,</span> <span class="n">exc_value</span><span class="p">,</span> <span class="n">exc_traceback</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">serializer</span><span class="o">.</span><span class="n">to_file</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">filename</span><span class="p">)</span></div>
+        <span class="c1"># Don&#39;t save partial changes if the body of the &#39;with&#39; statement was interrupted</span>
+        <span class="k">if</span> <span class="n">exc_type</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">serializer</span><span class="o">.</span><span class="n">to_file</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">filename</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">indent</span><span class="p">)</span></div>
 </pre></div>
 
            </div>
