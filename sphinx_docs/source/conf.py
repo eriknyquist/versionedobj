@@ -14,6 +14,8 @@ import os
 import sys
 sys.path.insert(0, os.path.abspath('../..'))
 
+from docutils import nodes
+from sphinx.transforms.post_transforms import SphinxPostTransform
 import sphinx_rtd_theme
 
 # -- Project information -----------------------------------------------------
@@ -66,5 +68,21 @@ def skip(app, what, name, obj, would_skip, options):
         return False
     return would_skip
 
+class RemoveBadges(SphinxPostTransform):
+    """
+    Removes the badges in the README from the PDF docs, since they are SVG images, which cause
+    errors in LaTeX. This must run before the transform that downloads images (priority 100).
+    """
+    default_priority = 50
+    builders = ('latex',)
+
+    def run(self, **kwargs):
+        # Older versions of docutils only have 'traverse', and newer versions only have 'findall'
+        find = getattr(self.document, 'findall', None) or self.document.traverse
+        for node in list(find(nodes.image)):
+            if '://' in node['uri'] and not node['uri'].endswith(('.png', '.jpg')):
+                node.parent.remove(node)
+
 def setup(app):
+    app.add_post_transform(RemoveBadges)
     app.connect("autodoc-skip-member", skip)

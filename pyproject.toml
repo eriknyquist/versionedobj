@@ -7,7 +7,7 @@ name = "versionedobj"
 dynamic = ["version"]
 description = "Easy object serialization & versioning framework"
 readme = "README.rst"
-license = "Apache-2.0"
+license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.8"
 authors = [
