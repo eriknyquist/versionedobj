@@ -33,9 +33,7 @@ class _ObjField(object):
         fieldname = ""
 
         fields = dotname.split('.')
-        if len(fields) == 0:
-            raise InputValidationError("Invalid dotname")
-        elif len(fields) == 1:
+        if len(fields) == 1:
             fieldname = fields[0]
         else:
             fieldname = fields[-1]

@@ -204,3 +204,26 @@ class TestMigrationError(TestCase):
         copied = pickle.loads(pickle.dumps(cm.exception))
         self.assertEqual(str(cm.exception), str(copied))
         self._check_error(copied, "1", "2", "1")
+
+
+class TestMigrationDecorator(TestCase):
+    def test_decorator_returns_function(self):
+        """
+        Tests that a decorated function can still be called, and can be decorated more than once
+        """
+        class TestConfig(VersionedObject):
+            version = "3"
+            val = 0
+
+        @migration(TestConfig, "1", "3")
+        @migration(TestConfig, "2", "3")
+        def migrate(attrs):
+            attrs["val"] += 1
+            return attrs
+
+        self.assertEqual({"val": 6}, migrate({"val": 5}))
+
+        for version in ("1", "2"):
+            cfg = TestConfig()
+            Serializer(cfg).from_dict({"version": version, "val": 5})
+            self.assertEqual(6, cfg.val)

@@ -1,6 +1,5 @@
 import json
 import copy
-import sys
 import inspect
 
 from versionedobj.exceptions import InvalidVersionAttributeError, InputValidationError
@@ -11,7 +10,7 @@ def add_migration(migration_func, cls, from_version, to_version):
     """
     Add a migration function to an object class. Use this function to register a
     migration function that should be used for migrating an object from one version
-    to another. This is an equivalent alternative to the versionedobj.objbect.migration
+    to another. This is an equivalent alternative to the versionedobj.object.migration
     decorator.
 
     :param callable migration_func: Function to call to perform the migration
@@ -40,6 +39,7 @@ def migration(cls, from_version, to_version):
     """
     def _inner_migration(migration_func):
         add_migration(migration_func, cls, from_version, to_version)
+        return migration_func
 
     return _inner_migration
 
@@ -110,6 +110,32 @@ def _copy_default_value(val):
         return val
 
 
+def _find_explicit_values(obj, default_obj, parents=()):
+    """
+    Find all values that were explicitly set on an object instance
+
+    :param obj: VersionedObject instance to look for values in
+    :param default_obj: Unmodified instance of the same class, to compare with
+    :param parents: Names of parent objects
+
+    :return: List of _ObjField instances for all values that are different
+    """
+    ret = []
+    for n in obj.__dict__:
+        if not _is_instance_field(obj, n):
+            continue
+
+        val = obj.__dict__[n]
+        default_val = default_obj.__dict__.get(n)
+
+        if isinstance(val, VersionedObject) and val.__class__ is default_val.__class__:
+            ret.extend(_find_explicit_values(val, default_val, (*parents, n)))
+        elif n not in default_obj.__dict__ or type(val) is not type(default_val) or val != default_val:
+            ret.append(_ObjField(list(parents), n, _copy_default_value(val)))
+
+    return ret
+
+
 def _versioned_classes(cls):
     """
     Get a list containing the given class and all VersionedObject classes that it inherits
@@ -177,11 +203,33 @@ def _find_migration_path(migrations, from_version, to_version):
 
 class __Meta(type):
     """
-    Metaclass for VersionedObject, creates the 'migrations' class attribute
+    Metaclass for VersionedObject, creates the 'migrations' class attribute, and keeps track
+    of values that were explicitly set on nested object instances in class attributes
     """
     def __new__(cls, name, bases, dic):
         dic['_vobj__migrations'] = []
-        return super().__new__(cls, name, bases, dic)
+        dic['_vobj__explicit_values'] = {}
+        ret = super().__new__(cls, name, bases, dic)
+
+        for n, val in dic.items():
+            ret._vobj__save_explicit_values(n, val)
+
+        return ret
+
+    def __setattr__(cls, name, val):
+        super().__setattr__(name, val)
+        cls._vobj__save_explicit_values(name, val)
+
+    def _vobj__save_explicit_values(cls, name, val):
+        # Only the explicitly set values are saved, instead of using a copy of the nested object
+        # to create new instances, so that all other values are always the current defaults
+        explicit_values = cls.__dict__['_vobj__explicit_values']
+        explicit_values.pop(name, None)
+
+        if isinstance(type(val), type(cls)):
+            values = _find_explicit_values(val, type(val)())
+            if values:
+                explicit_values[name] = values
 
 
 class VersionedObject(metaclass=__Meta):
@@ -213,7 +261,13 @@ class VersionedObject(metaclass=__Meta):
         return False
 
     def __str__(self):
-        json_str = json.dumps(_obj_to_dict(self))
+        attrs = _obj_to_dict(self)
+        try:
+            json_str = json.dumps(attrs, default=repr)
+        except (TypeError, ValueError):
+            # Can't be represented as JSON at all, e.g. a dict with keys that are not strings
+            json_str = repr(attrs)
+
         if len(json_str) > 36:
             json_str = json_str[:30] + ' ... }'
 
@@ -247,9 +301,6 @@ class VersionedObject(metaclass=__Meta):
                 return False
 
         return True
-
-    def __neq__(self):
-        return not self.__eq__()
 
     def __hash__(self):
         # Must be consistent with __eq__, objects that are equal must have the same hash
@@ -302,9 +353,20 @@ class VersionedObject(metaclass=__Meta):
                     raise InvalidVersionAttributeError(f"{vobj_class.__name__} cannot have a version attribute. "
                                                         "Only the top-level object can have a version attribute.")
 
+                explicit_values = self._vobj__get_explicit_values(n) if isinstance(val, VersionedObject) else []
                 val = vobj_class()
+                for field in explicit_values:
+                    _ObjField(field.parents, field.fieldname, _copy_default_value(field.value)).set_obj_field(val)
 
             setattr(self, n, val)
+
+    @classmethod
+    def _vobj__get_explicit_values(cls, name):
+        for c in _versioned_classes(cls):
+            if name in c.__dict__:
+                return c.__dict__['_vobj__explicit_values'].get(name, [])
+
+        return []
 
     @classmethod
     def _vobj__all_migrations(cls):
@@ -360,7 +422,12 @@ class VersionedObject(metaclass=__Meta):
         return val
 
     def __setitem__(self, key, value):
-        field = _ObjField.from_dot_name(key, self)
+        try:
+            field = _ObjField.from_dot_name(key, self)
+        except AttributeError:
+            msg = f"{self.__class__.__name__} object has no attribute '{key}'"
+            raise KeyError(msg) from None
+
         field.value = value
         field.set_obj_field(self)
 

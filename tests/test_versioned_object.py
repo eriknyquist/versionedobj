@@ -1112,3 +1112,38 @@ class TestVersionedObject(TestCase):
         obj1.items.append(2)
         self.assertEqual([1], obj2.items)
         self.assertEqual({"items": [1]}, values)
+
+    def test_invalid_key(self):
+        """
+        Tests that reading and writing an attribute that does not exist raises KeyError
+        """
+        class NestedConfig(VersionedObject):
+            val = 1
+
+        class TestConfig(VersionedObject):
+            nested = NestedConfig
+
+        cfg = TestConfig()
+        for key in ("bad", "nested.bad", "bad.val"):
+            self.assertRaises(KeyError, lambda: cfg[key])
+            self.assertRaises(KeyError, cfg.__setitem__, key, 1)
+
+        self.assertFalse(hasattr(cfg, "bad"))
+
+    def test_repr_with_non_json_values(self):
+        """
+        Tests that an object can be printed when it contains values that JSON does not support
+        """
+        class TestConfig(VersionedObject):
+            v = 0
+
+        circular = []
+        circular.append(circular)
+
+        cfg = TestConfig()
+        for value, expected in [(5, 'TestConfig({"v": 5})'), (b"x", '''TestConfig({"v": "b'x'"})'''),
+                                ({1}, 'TestConfig({"v": "{1}"})'), ({(1, 2): 3}, "TestConfig({'v': {(1, 2): 3}})"),
+                                (circular, "TestConfig({'v': [[...]]})")]:
+            cfg.v = value
+            self.assertEqual(expected, repr(cfg))
+            self.assertEqual(expected, str(cfg))

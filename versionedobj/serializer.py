@@ -1,5 +1,6 @@
 import os
 import functools
+from collections.abc import Mapping
 import inspect
 import json
 from json.decoder import JSONDecodeError
@@ -7,6 +8,11 @@ from json.decoder import JSONDecodeError
 from versionedobj.object import VersionedObject, CustomValue
 from versionedobj.utils import _ObjField, _walk_obj_attrs, _is_instance_field, _field_should_be_skipped, _obj_to_dict, _copy_value
 from versionedobj.exceptions import InvalidFilterError, LoadObjectError, MigrationError, InputValidationError, InvalidVersionAttributeError
+
+
+def _check_dict(attrs):
+    if not isinstance(attrs, Mapping):
+        raise InputValidationError(f"Expected a dict, got {type(attrs).__name__}")
 
 
 def _walk_dict_attrs(obj, parent_attrs, only=[], ignore=[]):
@@ -28,6 +34,9 @@ def _walk_dict_attrs(obj, parent_attrs, only=[], ignore=[]):
         fieldname, parents, parent_obj, attrs = attrs_stack.pop(0)
 
         for n in attrs:
+            if not isinstance(n, str):
+                raise InputValidationError(f"Attribute names must be strings, got {n!r}")
+
             p = parents if fieldname is None else parents + [fieldname]
             value = attrs[n]
             field = _ObjField(p, n, value)
@@ -41,7 +50,7 @@ def _walk_dict_attrs(obj, parent_attrs, only=[], ignore=[]):
                 raise InputValidationError(f"Unrecognized attribute name '{field.dot_name()}' in dict")
 
             field_value = parent_obj.__dict__[n]
-            if (isinstance(field_value, VersionedObject) and (type(value) == dict)):
+            if (isinstance(field_value, VersionedObject) and isinstance(value, Mapping)):
                 attrs_stack.append((n, p, field_value, value))
             elif not skipped:
                 yield field
@@ -89,6 +98,8 @@ class Serializer(object):
         if only and ignore:
             raise InvalidFilterError("Cannot use both 'only' and 'ignore'")
 
+        _check_dict(attrs)
+
         obj = obj if obj is not None else self.obj
         self._validate_names(attrs, obj, only, ignore)
 
@@ -123,7 +134,9 @@ class Serializer(object):
                 continue
 
             if dotname not in obj_attrs_loaded:
-                raise InputValidationError(f"Unrecognized attribute name '{dotname}' in dict")
+                # The name is valid, but there is a single value instead of a nested object
+                raise InputValidationError(f"Expected a dict for nested object '{dotname}', "
+                                           f"got {type(field.value).__name__}")
 
             obj_attrs_loaded[dotname] = True
 
@@ -138,7 +151,7 @@ class Serializer(object):
 
     def from_dict(self, attrs, obj=None, validate=True, only=[], ignore=[]):
         """
-        Populate instance attributes of a VersionedObjbect instance, with object data from a dict.
+        Populate instance attributes of a VersionedObject instance, with object data from a dict.
         The values are copied, so changing the object does not affect the dict.
 
         :param dict attrs: dict containing object data
@@ -150,7 +163,8 @@ class Serializer(object):
         :param list only: Whitelist of field names to load (cannot be used with blacklist)
         :param list ignore: Blacklist of field names to ignore (cannot be used with whitelist)
 
-        :raises versionedobj.exceptions.InputValidationError: if validation of input data fails.
+        :raises versionedobj.exceptions.InputValidationError: if validation of input data fails, or if the\
+            input data is not a dict.
         :raises versionedobj.exceptions.InvalidFilterError: if both 'only' and 'ignore' are provided.
         :raises versionedobj.exceptions.MigrationError: if the data has a different version, and cannot be\
             migrated to the current version. The object is not changed in this case.
@@ -161,6 +175,8 @@ class Serializer(object):
         """
         if only and ignore:
             raise InvalidFilterError("Cannot use both 'only' and 'ignore'")
+
+        _check_dict(attrs)
 
         obj = obj if obj is not None else self.obj
 
@@ -232,7 +248,8 @@ class Serializer(object):
         :param list only: Whitelist of field names to load (cannot be used with blacklist)
         :param list ignore: Blacklist of field names to ignore (cannot be used with whitelist)
 
-        :raises versionedobj.exceptions.InputValidationError: if validation of input data fails.
+        :raises versionedobj.exceptions.InputValidationError: if validation of input data fails, or if the\
+            input data is not a dict.
         :raises versionedobj.exceptions.LoadObjectError: if JSON parsing fails
         :raises versionedobj.exceptions.InvalidFilterError: if both 'only' and 'ignore' are provided.
         :raises versionedobj.exceptions.MigrationError: if the data has a different version, and cannot be\
@@ -279,7 +296,8 @@ class Serializer(object):
         :param list only: Whitelist of field names to load (cannot be used with blacklist)
         :param list ignore: Blacklist of field names to ignore (cannot be used with whitelist)
 
-        :raises versionedobj.exceptions.InputValidationError: if validation of input data fails.
+        :raises versionedobj.exceptions.InputValidationError: if validation of input data fails, or if the\
+            input data is not a dict.
         :raises versionedobj.exceptions.LoadObjectError: if JSON parsing fails
         :raises versionedobj.exceptions.InvalidFilterError: if both 'only' and 'ignore' are provided.
         :raises versionedobj.exceptions.MigrationError: if the data has a different version, and cannot be\

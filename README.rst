@@ -41,7 +41,7 @@ and set class attributes to define your object attributes:
 
 .. code:: python
 
-    from versionedobj import VersionedObjbect
+    from versionedobj import VersionedObject
 
     class UserConfig(VersionedObject):
         version = "v1.0.0"
@@ -67,10 +67,25 @@ class or instance object to a class attribute:
         friend_list = ["user1", "user2", "user3"]
         display_config = DisplayConfig() # VersionedObjects can be nested
 
-        # Nested VersionedObjects can be a class object, or an instance of the
-        # class, either way will behave the same
+        # Nested VersionedObjects can be a class object, or an instance of the class
 
         # display_config = DisplayConfig
+
+If you use an instance, then you can also change the default values of the nested object. Any
+values that you don't set will use the default values from the nested class:
+
+.. code:: python
+
+    class LaptopConfig(VersionedObject):
+        display_config = DisplayConfig(initial_values={"resolution": "1366x768"})
+
+    print(LaptopConfig().display_config.resolution)
+    # Output looks like this: 1366x768
+
+    print(LaptopConfig().display_config.display_mode)
+    # Output looks like this: windowed
+
+The values must be set on the instance before it is assigned to the class attribute.
 
 Inheritance
 ***********
@@ -148,7 +163,7 @@ and access individual attributes using their full dot name as the key:
     print(obj['display_config.display_mode'])
     # Output looks like this: "fullscreen"
 
-You can also treat a ``VersionedObjbect`` instance as an iterable, to iterate
+You can also treat a ``VersionedObject`` instance as an iterable, to iterate
 over all object attribute names, as you would with keys in a dict:
 
 .. code:: python
@@ -560,7 +575,7 @@ This can be handled simply by passing "None" to the "add_migration()" method, fo
 
 .. code:: python
 
-    from versionedobj import VersionedObj, migration
+    from versionedobj import VersionedObject, migration
 
     class UserConfig(VersionedObject):
         version = "v1.0.0"
@@ -568,7 +583,7 @@ This can be handled simply by passing "None" to the "add_migration()" method, fo
         friend_list = []
 
     @migration(UserConfig, None, "v1.0.0")
-    def migrate_none_to_100(attrs);
+    def migrate_none_to_100(attrs):
         attrs['friend_list'] = [] # Add new 'friend_list' field
         return attrs
 

@@ -1,4 +1,6 @@
+import json
 import os
+from collections import OrderedDict
 from unittest import TestCase
 
 from versionedobj import (VersionedObject, Serializer, CustomValue, InputValidationError, LoadObjectError,
@@ -255,3 +257,55 @@ class TestVersionedObjectExceptions(TestCase):
             var2 = NestedConfig2
 
         self.assertRaises(InvalidVersionAttributeError, TestConfig1)
+
+    def test_input_is_not_a_dict(self):
+        """
+        Tests that expected exception is raised when input data is not a dict, or if it
+        has attribute names that are not strings
+        """
+        class NestedConfig(VersionedObject):
+            val = 1
+
+        class TestConfig(VersionedObject):
+            a = 1
+            nested = NestedConfig
+
+        cfg = TestConfig()
+        ser = Serializer(cfg)
+        before = ser.to_dict()
+
+        for jsonstr in ('[1]', '[]', 'null', '5', '"abc"', 'true'):
+            for validate in (True, False):
+                self.assertRaises(InputValidationError, ser.from_json, jsonstr, validate=validate)
+
+            self.assertRaises(InputValidationError, ser.validate_dict, json.loads(jsonstr))
+
+        for data in ({5: 1}, {None: 1}, {"a": 1, "nested": {5: 1}}):
+            for validate in (True, False):
+                self.assertRaises(InputValidationError, ser.from_dict, data, validate=validate)
+                self.assertRaises(InputValidationError, ser.from_dict, data, validate=validate, ignore=["a"])
+
+            self.assertRaises(InputValidationError, ser.validate_dict, data)
+
+        with self.assertRaises(InputValidationError) as cm:
+            ser.from_dict({"a": 1, "nested": 5})
+
+        self.assertEqual("Expected a dict for nested object 'nested', got int", str(cm.exception))
+        self.assertEqual(before, ser.to_dict())
+
+    def test_other_dict_types(self):
+        """
+        Tests that other types of dicts can be loaded, including for nested objects
+        """
+        class NestedConfig(VersionedObject):
+            val = 1
+
+        class TestConfig(VersionedObject):
+            nested = NestedConfig
+
+        for validate in (True, False):
+            cfg = TestConfig()
+            data = OrderedDict(nested=OrderedDict(val=5))
+            Serializer(cfg).from_dict(data, validate=validate)
+            self.assertIsInstance(cfg.nested, NestedConfig)
+            self.assertEqual(5, cfg.nested.val)
