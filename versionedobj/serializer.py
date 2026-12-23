@@ -4,7 +4,7 @@ import json
 from json.decoder import JSONDecodeError
 
 from versionedobj.object import VersionedObject, CustomValue
-from versionedobj.utils import _ObjField, _walk_obj_attrs, _field_should_be_skipped, _obj_to_dict
+from versionedobj.utils import _ObjField, _walk_obj_attrs, _is_instance_field, _field_should_be_skipped, _obj_to_dict
 from versionedobj.exceptions import InvalidFilterError, LoadObjectError, InputValidationError, InvalidVersionAttributeError
 
 
@@ -13,14 +13,18 @@ def _walk_dict_attrs(obj, parent_attrs, only=[], ignore=[]):
     Walk all fields (including nested fields) in a versioned object as a dict, and
     generate an _ObjField instance for each field
 
+    :param obj: Versioned object that the dict represents
     :param parent_attrs: Dict to walk
     :param list only: List of 'only' names
     :param list ignore: List of 'ignore' names
+
+    :raises versionedobj.exceptions.InputValidationError: if the dict contains a name that\
+        is not a field in the versioned object, and is not filtered out
     """
-    attrs_stack = [(None, [], parent_attrs)]
+    attrs_stack = [(None, [], obj, parent_attrs)]
 
     while attrs_stack:
-        fieldname, parents, attrs = attrs_stack.pop(0)
+        fieldname, parents, parent_obj, attrs = attrs_stack.pop(0)
 
         for n in attrs:
             p = parents if fieldname is None else parents + [fieldname]
@@ -28,17 +32,16 @@ def _walk_dict_attrs(obj, parent_attrs, only=[], ignore=[]):
             field = _ObjField(p, n, value)
             skipped = _field_should_be_skipped(field.dot_name(), only, ignore)
 
-            try:
-                field_value = field.get_obj_field(obj)
-            except AttributeError:
-                # Field does not exist on the object, this is OK if the field is filtered out
+            if not _is_instance_field(parent_obj, n):
+                # Not a field in the object, this is OK if it is filtered out
                 if skipped:
                     continue
 
-                raise
+                raise InputValidationError(f"Unrecognized attribute name '{field.dot_name()}' in dict")
 
+            field_value = parent_obj.__dict__[n]
             if (isinstance(field_value, VersionedObject) and (type(value) == dict)):
-                attrs_stack.append((n, p, value))
+                attrs_stack.append((n, p, field_value, value))
             elif not skipped:
                 yield field
 
@@ -95,19 +98,16 @@ class Serializer(object):
             obj_attrs_loaded[dotname] = False
 
         # Now, walk through all attributes in the dict
-        try:
-            for field in _walk_dict_attrs(obj, attrs, only, ignore):
-                dotname = field.dot_name()
+        for field in _walk_dict_attrs(obj, attrs, only, ignore):
+            dotname = field.dot_name()
 
-                if 'version' == dotname:
-                    continue
+            if 'version' == dotname:
+                continue
 
-                if dotname not in obj_attrs_loaded:
-                    raise InputValidationError(f"Unrecognized attribute name '{dotname}' in dict")
+            if dotname not in obj_attrs_loaded:
+                raise InputValidationError(f"Unrecognized attribute name '{dotname}' in dict")
 
-                obj_attrs_loaded[dotname] = True
-        except AttributeError as e:
-            raise InputValidationError(str(e))
+            obj_attrs_loaded[dotname] = True
 
         # See if any fields were missing from the dict
         missing = []
@@ -127,7 +127,7 @@ class Serializer(object):
                     object passed to __init__ will be used instead
         :param bool validate: If false, pre-validation will be skipped for the input data.\
             This may be useful if you want to load a partial object that is missing some fields,\
-            and don't want to mess with filtering.
+            and don't want to mess with filtering. Unrecognized field names are still rejected.
         :param list only: Whitelist of field names to load (cannot be used with blacklist)
         :param list ignore: Blacklist of field names to ignore (cannot be used with whitelist)
 
@@ -154,7 +154,9 @@ class Serializer(object):
         # Exclude version field, without modifying the caller's dict
         attrs = {n: attrs[n] for n in attrs if n != 'version'}
 
-        for field in _walk_dict_attrs(obj, attrs, only, ignore):
+        # Walk the whole dict before changing the object, so that nothing is loaded if the
+        # dict contains unrecognized names (they are always rejected, even without validation)
+        for field in list(_walk_dict_attrs(obj, attrs, only, ignore)):
             val = field.get_obj_field(obj)
             if isinstance(val, CustomValue):
                 val.from_dict(field.value)
@@ -187,7 +189,7 @@ class Serializer(object):
             will be used instead
         :param bool validate: If false, pre-validation will be skipped for the input data.\
             This may be useful if you want to load a partial object that is missing some fields,\
-            and don't want to mess with filtering.
+            and don't want to mess with filtering. Unrecognized field names are still rejected.
         :param list only: Whitelist of field names to load (cannot be used with blacklist)
         :param list ignore: Blacklist of field names to ignore (cannot be used with whitelist)
 
@@ -232,7 +234,7 @@ class Serializer(object):
             be used instead
         :param bool validate: If false, pre-validation will be skipped for the input data.\
             This may be useful if you want to load a partial object that is missing some fields,\
-            and don't want to mess with filtering.
+            and don't want to mess with filtering. Unrecognized field names are still rejected.
         :param list only: Whitelist of field names to load (cannot be used with blacklist)
         :param list ignore: Blacklist of field names to ignore (cannot be used with whitelist)
 

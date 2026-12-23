@@ -579,6 +579,41 @@ and loading the object values. You can use the ``Serializer.validate_dict`` meth
     serializer.validate_dict({"ingredient_1": "celery", "ingredient_2": "carrots", "ingredient_12": "cumin"})
     # Raises versionedobj.exceptions.InputValidationError because 'ingredient_12' is not a valid attribute
 
+Loading partial data without validation
+---------------------------------------
+
+By default, data is validated before it is loaded, and ``InputValidationError`` is raised if any
+fields are missing. If you want to load data that only contains some of the fields, you can
+disable validation by passing ``validate=False`` to ``from_dict``, ``from_json`` or ``from_file``.
+Fields that are missing from the data keep their current values:
+
+.. code:: python
+
+    from versionedobj import VersionedObject, Serializer
+
+    class Recipe(VersionedObject):
+        ingredient_1 = "onions"
+        ingredient_2 = "tomatoes"
+        ingredient_3 = "garlic"
+
+    rcp = Recipe()
+    serializer = Serializer(rcp)
+
+    serializer.from_dict({"ingredient_1": "celery"}, validate=False)
+
+    print(serializer.to_dict())
+    # {"ingredient_1": "celery", "ingredient_2": "tomatoes", "ingredient_3": "garlic"}
+
+    serializer.from_dict({"ingredient_12": "cumin"}, validate=False)
+    # Raises versionedobj.exceptions.InputValidationError because 'ingredient_12' is not a
+    # valid attribute. Unrecognized names are always rejected, unless they are excluded
+    # using the 'only' or 'ignore' parameters
+
+Do not disable validation when loading data from an untrusted source, since the data could then
+replace an entire nested object with some other value. Also note that validation only checks the
+names of fields, and not the types of their values, so you should always check important values
+from an untrusted source yourself.
+
 Resetting object instance to default values
 -------------------------------------------
 

@@ -149,6 +149,13 @@ class TestInheritance(TestCase):
             self.assertEqual(cls.__name__, obj.class_method())
             self.assertEqual("static", obj.static_method())
 
+            # Using a cached property stores the value on the instance, it is still not a field
+            self.assertEqual(3, obj.cached)
+            self.assertIn("cached", obj.__dict__)
+            self.assertEqual(data, ser.to_dict())
+            self.assertEqual(obj, cls())
+            self.assertRaises(InputValidationError, ser.from_dict, {"cached": 9}, validate=False)
+
     def test_field_overridden_by_property(self):
         """
         Tests that an inherited field is removed if a child class replaces it with a property

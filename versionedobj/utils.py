@@ -100,7 +100,7 @@ class _ObjField(object):
 
 def _iter_obj_attrs(obj):
     """
-    Generator that iterates over all attributes in obj's __dict__, skipping over anything
+    Generator that iterates over all attributes in a class object's __dict__, skipping over anything
     that starts with "__" or with "_vobj__"
     """
     for n in obj.__dict__:
@@ -108,6 +108,18 @@ def _iter_obj_attrs(obj):
             continue
 
         yield n
+
+
+def _is_instance_field(obj, name):
+    """
+    Check if a name is the name of a field in a versioned object instance. This is not the case
+    for methods, or for internal attributes like __dict__. It is also not the case for instance
+    attributes that belong to a descriptor in the class, e.g. functools.cached_property.
+    """
+    if name not in obj.__dict__ or name.startswith('__') or name.startswith('_vobj__'):
+        return False
+
+    return not hasattr(type(getattr(type(obj), name, None)), '__get__')
 
 
 def _field_matches(dotname, name):
@@ -153,7 +165,10 @@ def _walk_obj_attrs(parent_obj, only=[], ignore=[]):
     while obj_stack:
         fieldname, parents, obj = obj_stack.pop(0)
 
-        for n in _iter_obj_attrs(obj):
+        for n in obj.__dict__:
+            if not _is_instance_field(obj, n):
+                continue
+
             p = parents if fieldname is None else parents + [fieldname]
             value = obj.__dict__[n]
             field = _ObjField(p, n, value)

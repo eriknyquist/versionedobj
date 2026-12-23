@@ -2012,3 +2012,52 @@ class TestVersionedObjectSerializer(TestCase):
                         {"only": ["old"]}, {"only": ["nested"]}):
             self.assertRaises(InputValidationError, ser.validate_dict, data, **filters)
             self.assertRaises(InputValidationError, ser.from_dict, data, **filters)
+
+    def test_no_validation_rejects_non_field_names(self):
+        """
+        Tests that names which are not fields cannot be loaded when validation is disabled,
+        and that the object is not changed at all when this happens
+        """
+        class NestedConfig(VersionedObject):
+            val = 1
+
+            def method(self):
+                return self.val
+
+        class TestConfig(VersionedObject):
+            a = 1
+            nested = NestedConfig
+
+            def method(self):
+                return self.a
+
+        bad_names = ["__dict__", "__class__", "__init__", "__doc__", "_vobj__field_count",
+                     "_vobj__migrations", "_vobj__migrate", "method", "unknown"]
+
+        for name in bad_names:
+            for value in ({"evil": 1}, "evil", 77):
+                for data in ({"a": 5, name: value}, {"a": 5, "nested": {"val": 6, name: value}}):
+                    cfg = TestConfig()
+                    before = dict(cfg.__dict__)
+                    nested_before = dict(cfg.nested.__dict__)
+                    ser = Serializer(cfg)
+
+                    self.assertRaises(InputValidationError, ser.from_dict, data, validate=False)
+                    self.assertRaises(InputValidationError, ser.from_dict, data)
+                    self.assertEqual(before, cfg.__dict__)
+                    self.assertEqual(nested_before, cfg.nested.__dict__)
+                    self.assertIs(TestConfig, type(cfg))
+                    self.assertEqual(1, cfg.method())
+
+    def test_no_validation_instance_attributes(self):
+        """
+        Tests that attributes added to an instance can still be loaded without validation
+        """
+        class TestConfig(VersionedObject):
+            a = 1
+
+        cfg = TestConfig()
+        cfg.added = 2
+        ser = Serializer(cfg)
+        ser.from_dict({"added": 3}, validate=False)
+        self.assertEqual({"a": 1, "added": 3}, ser.to_dict())
