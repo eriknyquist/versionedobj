@@ -1,4 +1,5 @@
 import os
+import threading
 from unittest import TestCase
 
 from versionedobj import (VersionedObject, LoadObjectError, InvalidFilterError, Serializer, CustomValue, migration)
@@ -878,3 +879,57 @@ class TestVersionedObject(TestCase):
         cfg2 = TestConfig2()
         self.assertEqual(7, len(cfg1))
         self.assertEqual(5, len(cfg2))
+
+    def test_mutable_defaults_not_shared(self):
+        """
+        Tests that changing mutable values on an instance, including nested objects and
+        nested containers, does not affect the class attributes or other instances
+        """
+        class NestedConfig(VersionedObject):
+            items = [1]
+
+        class TestConfig(VersionedObject):
+            names = ["a"]
+            table = {"x": [1, 2]}
+            nested = NestedConfig
+
+        cfg1 = TestConfig()
+        cfg2 = TestConfig()
+
+        cfg1.names.append("b")
+        cfg1.table["x"].append(3)
+        cfg1.nested.items.append(2)
+
+        for obj in (cfg2, TestConfig()):
+            self.assertEqual(["a"], obj.names)
+            self.assertEqual({"x": [1, 2]}, obj.table)
+            self.assertEqual([1], obj.nested.items)
+
+        self.assertEqual(["a"], TestConfig.names)
+        self.assertEqual({"x": [1, 2]}, TestConfig.table)
+        self.assertEqual([1], NestedConfig.items)
+
+    def test_mutable_defaults_reset(self):
+        """
+        Tests that reset_to_defaults restores mutable values that were changed in place,
+        and that it can be used more than once
+        """
+        class TestConfig(VersionedObject):
+            names = ["a"]
+
+        cfg = TestConfig()
+        for _ in range(2):
+            cfg.names.append("b")
+            Serializer(cfg).reset_to_defaults()
+            self.assertEqual(["a"], cfg.names)
+
+    def test_uncopyable_default_is_shared(self):
+        """
+        Tests that objects can still be created if a default value cannot be copied
+        """
+        lock = threading.Lock()
+
+        class TestConfig(VersionedObject):
+            val = lock
+
+        self.assertIs(lock, TestConfig().val)

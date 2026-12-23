@@ -87,6 +87,21 @@ class CustomValue(object):
         raise NotImplementedError()
 
 
+def _copy_default_value(val):
+    """
+    Copy a default value, so that changing the value on an object instance does not
+    affect the class attribute or any other instances
+    """
+    try:
+        return copy.deepcopy(val)
+    except (TypeError, copy.Error):
+        if isinstance(val, CustomValue):
+            raise
+
+        # Some objects cannot be copied (e.g. locks and modules), these must be shared
+        return val
+
+
 class __Meta(type):
     """
     Metaclass for VersionedObject, creates the 'migrations' class attribute
@@ -179,8 +194,8 @@ class VersionedObject(metaclass=__Meta):
                 vobj_class = val.__class__
             elif inspect.isclass(val) and issubclass(val, VersionedObject):
                 vobj_class = val
-            elif isinstance(val, CustomValue):
-                val = copy.deepcopy(val)
+            else:
+                val = _copy_default_value(val)
 
             if vobj_class:
                 if hasattr(val, 'version'):
