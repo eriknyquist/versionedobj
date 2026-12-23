@@ -1,0 +1,58 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "versionedobj"
+dynamic = ["version"]
+description = "Easy object serialization & versioning framework"
+readme = "README.rst"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.8"
+authors = [
+    { name = "Erik Nyquist", email = "eknyquist@gmail.com" },
+]
+keywords = [
+    "serialization",
+    "json",
+    "api",
+    "marshal",
+    "marshalling",
+    "deserialization",
+    "validation",
+    "schema",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Education",
+    "Intended Audience :: Information Technology",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
+
+[project.urls]
+Homepage = "https://github.com/eriknyquist/versionedobj"
+Documentation = "https://eriknyquist.github.io/versionedobj"
+Issues = "https://github.com/eriknyquist/versionedobj/issues"
+Contributions = "https://eriknyquist.github.io/versionedobj/#contributions"
+
+# The version number is read from __version__ in this file
+[tool.hatch.version]
+path = "versionedobj/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["versionedobj"]
+
+# Leave the generated docs and images out of the source distribution
+[tool.hatch.build.targets.sdist]
+include = ["/versionedobj", "/tests"]

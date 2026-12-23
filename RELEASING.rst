@@ -9,7 +9,7 @@
 #. Ensure TOC in README.rst is restored/uncommented
 #. Make a new commit, adding all changed files (don't forget ``docs``)
 #. Tag the new commit with the next version and push (``git tag vx.x.x && git push origin master --tags``)
-#. Build the wheel file (``python setup.py bdist_wheel``)
+#. Build the wheel file (``python -m build --wheel``)
 #. Make a new release on github, against tag ``vx.x.x``, release name should match the tag name.
    Make sure to add the PDF API docs file and the wheel file.
 #. Push wheel file to pypi (``python -m twine upload dist/versionedobj-x.x.x-py3-none-any.whl``)
