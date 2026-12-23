@@ -72,6 +72,47 @@ class or instance object to a class attribute:
 
         # display_config = DisplayConfig
 
+Inheritance
+***********
+
+A ``VersionedObject`` class can inherit from another ``VersionedObject`` class. The new
+class will have all the attributes of the base class, as well as its own, and can override
+the default values of inherited attributes:
+
+.. code:: python
+
+    from versionedobj import VersionedObject, Serializer
+
+    class Shape(VersionedObject):
+        version = "v1.0.0"
+        name = "shape"
+        color = "black"
+
+        # Methods and properties are not serialized
+        def describe(self):
+            return f"{self.color} {self.name}"
+
+    class Circle(Shape):
+        name = "circle" # Override the default value of an inherited attribute
+        radius = 1.0    # Add a new attribute
+
+    circle = Circle()
+    circle.color = "red"
+
+    print(circle.describe())
+    # Output looks like this: red circle
+
+    print(Serializer(circle).to_dict())
+    # Output looks like this:
+    # {'version': 'v1.0.0', 'name': 'circle', 'color': 'red', 'radius': 1.0}
+
+The ``version`` attribute is inherited too, which affects `migrations <#migrations-making-use-of-the-version-number>`_:
+
+* If a class inherits its ``version``, then migrations added to the base class are also used
+  for that class.
+* If a class defines its own ``version``, then it has its own separate version history, and only
+  uses migrations that were added to that class.
+
 Creating object instances and accessing object attributes
 *********************************************************
 

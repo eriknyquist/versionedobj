@@ -20,9 +20,7 @@ def add_migration(migration_func, cls, from_version, to_version):
         previously had no version number, use 'None' here.
     :param to_version: Version to migrate to
     """
-    try:
-        version = cls.__dict__['version']
-    except KeyError:
+    if not hasattr(cls, 'version'):
         raise ValueError("Cannot add migration to un-versioned object. Add a 'version' attribute.")
 
     cls._vobj__migrations.append((from_version, to_version, migration_func))
@@ -100,6 +98,37 @@ def _copy_default_value(val):
 
         # Some objects cannot be copied (e.g. locks and modules), these must be shared
         return val
+
+
+def _versioned_classes(cls):
+    """
+    Get a list containing the given class and all VersionedObject classes that it inherits
+    from (not including VersionedObject itself), in method resolution order
+    """
+    return [c for c in cls.__mro__ if issubclass(c, VersionedObject) and c is not VersionedObject]
+
+
+def _iter_class_fields(cls):
+    """
+    Generator that iterates over the name and default value of all fields defined by a
+    VersionedObject class, including inherited fields. Fields from base classes come first.
+    Methods, properties and other descriptors are not fields, and are skipped.
+    """
+    # Collect the raw attribute values, since getattr would invoke any descriptors
+    attrs = {}
+    for c in reversed(cls.__mro__):
+        attrs.update(c.__dict__)
+
+    seen = set()
+    for c in reversed(_versioned_classes(cls)):
+        for n in _iter_obj_attrs(c):
+            if n in seen:
+                continue
+
+            seen.add(n)
+            val = attrs[n]
+            if not hasattr(type(val), '__get__'):
+                yield n, val
 
 
 class __Meta(type):
@@ -186,9 +215,7 @@ class VersionedObject(metaclass=__Meta):
         return self._vobj__field_count
 
     def _vobj__populate_instance(self):
-        for n in _iter_obj_attrs(self.__class__):
-            val = getattr(self.__class__, n)
-
+        for n, val in _iter_class_fields(self.__class__):
             vobj_class = None
             if isinstance(val, VersionedObject):
                 vobj_class = val.__class__
@@ -210,6 +237,21 @@ class VersionedObject(metaclass=__Meta):
             setattr(self, n, val)
 
     @classmethod
+    def _vobj__all_migrations(cls):
+        """
+        Get all migrations that apply to this class. If the version attribute is inherited,
+        then so are the migrations of the base classes it is inherited through. A class
+        that defines its own version has its own version history, and only uses its own migrations.
+        """
+        migrations = []
+        for c in _versioned_classes(cls):
+            migrations.extend(c._vobj__migrations)
+            if 'version' in c.__dict__:
+                break
+
+        return migrations
+
+    @classmethod
     def _vobj__migrate(cls, version, attrs):
         old_version = attrs.get('version', None)
         version_before_migration = old_version
@@ -225,7 +267,7 @@ class VersionedObject(metaclass=__Meta):
             attrs = copy.deepcopy(attrs)
 
             # Attempt migrations
-            for fromversion, toversion, migrate in cls._vobj__migrations:
+            for fromversion, toversion, migrate in cls._vobj__all_migrations():
                 if fromversion == current_version:
                     attrs = migrate(attrs)
 
