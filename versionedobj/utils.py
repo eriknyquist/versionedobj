@@ -110,6 +110,14 @@ def _iter_obj_attrs(obj):
         yield n
 
 
+def _field_matches(dotname, name):
+    """
+    Check if a field is selected by a name in an 'only' or 'ignore' list. The name can be the
+    full name of the field, or the name of a nested object that contains the field.
+    """
+    return dotname == name or dotname.startswith(name + '.')
+
+
 def _field_should_be_skipped(dotname, only, ignore):
     """
     Check if a field should be skipped based on 'only' and 'ignore' parameters
@@ -120,14 +128,14 @@ def _field_should_be_skipped(dotname, only, ignore):
     if only:
         found = False
         for n in only:
-            if dotname.startswith(n):
+            if _field_matches(dotname, n):
                 found = True
                 break
 
         return not found
 
     for n in ignore:
-        if dotname.startswith(n):
+        if _field_matches(dotname, n):
             return True
 
 

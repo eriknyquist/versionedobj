@@ -1919,3 +1919,57 @@ class TestVersionedObjectSerializer(TestCase):
         config2 = TestConfig()
         self.assertEqual(len(config.var1), 1)
         self.assertEqual(len(config2.var1), 0)
+
+    def test_filters_match_whole_names(self):
+        """
+        Tests that 'only' and 'ignore' filters do not match other fields that start with
+        the same characters, at the top level or inside nested objects
+        """
+        class NestedConfig(VersionedObject):
+            val = 1
+            val_2 = 2
+
+        class TestConfig(VersionedObject):
+            user = 1
+            user_id = 2
+            nested = NestedConfig
+            nested_2 = NestedConfig
+
+        ser = Serializer(TestConfig())
+        all_nested = {"val": 1, "val_2": 2}
+
+        # Each filter, and the fields that should be selected by it
+        test_data = [
+            ("user", {"user": 1}, {"user_id": 2, "nested": all_nested, "nested_2": all_nested}),
+            ("nested", {"nested": all_nested}, {"user": 1, "user_id": 2, "nested_2": all_nested}),
+            ("nested.val", {"nested": {"val": 1}},
+             {"user": 1, "user_id": 2, "nested": {"val_2": 2}, "nested_2": all_nested}),
+            ("use", {}, {"user": 1, "user_id": 2, "nested": all_nested, "nested_2": all_nested}),
+        ]
+
+        for name, selected, others in test_data:
+            self.assertEqual(selected, ser.to_dict(only=[name]))
+            self.assertEqual(others, ser.to_dict(ignore=[name]))
+
+            # Partial data should be valid, when using the filter that produced it
+            ser.validate_dict(selected, only=[name])
+            ser.validate_dict(others, ignore=[name])
+
+    def test_from_dict_filters_match_whole_names(self):
+        """
+        Tests that 'only' and 'ignore' filters only match whole names when loading
+        """
+        class TestConfig(VersionedObject):
+            user = 1
+            user_id = 2
+
+        data = {"user": 10, "user_id": 20}
+
+        cfg = TestConfig()
+        ser = Serializer(cfg)
+        ser.from_dict(data, only=["user"])
+        self.assertEqual({"user": 10, "user_id": 2}, ser.to_dict())
+
+        ser.reset_to_defaults()
+        ser.from_dict(data, ignore=["user"])
+        self.assertEqual({"user": 1, "user_id": 20}, ser.to_dict())

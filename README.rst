@@ -286,6 +286,10 @@ The same parameter can be used for de-serializing:
 
     # Only the 'display_config.display_mode' field is loaded from the file
 
+Names must match the full field name. You can also use the name of a nested object, to select
+all of the fields inside it (e.g. ``only=['display_config']``). This also applies to the
+'ignore' parameter, described in the next section.
+
 Blacklisting by field name
 **************************
 
