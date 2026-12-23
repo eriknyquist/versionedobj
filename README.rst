@@ -516,6 +516,9 @@ after you add the migration function and update the version to ``v1.0.1``, JSON 
 that are loaded and contain the version ``v1.0.0`` will be automatically migrated to version
 ``v1.0.1`` using the migration function you added.
 
+If an object is more than one version old, then multiple migrations are performed, one after the
+other, until the current version is reached. Migration functions can be added in any order.
+
 The downside to this approach, is that you have to manually udpate the version number,
 and write a new migration function, anytime the structure of your config data changes.
 

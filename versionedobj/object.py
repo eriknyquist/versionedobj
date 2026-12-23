@@ -131,6 +131,40 @@ def _iter_class_fields(cls):
                 yield n, val
 
 
+def _find_migration_path(migrations, from_version, to_version):
+    """
+    Find the migrations needed to get from one version to another, regardless of the order
+    they were added in. If there are multiple ways to get there, then migrations that were
+    added first are preferred.
+
+    :param list migrations: List of (from_version, to_version, migration_func) tuples
+    :return: List of migrations to perform, in order. If to_version cannot be reached, then\
+        this is the longest list of migrations that was found.
+    """
+    longest_path = []
+    visited = [] # Not a set, since versions can be any object, and might not be hashable
+    stack = [(from_version, [])]
+
+    while stack:
+        version, path = stack.pop()
+        if version == to_version:
+            return path
+
+        if version in visited:
+            continue
+
+        visited.append(version)
+        if len(path) > len(longest_path):
+            longest_path = path
+
+        # Reversed, so that the migration that was added first is popped first
+        for m in reversed(migrations):
+            if m[0] == version:
+                stack.append((m[1], path + [m]))
+
+    return longest_path
+
+
 class __Meta(type):
     """
     Metaclass for VersionedObject, creates the 'migrations' class attribute
@@ -267,13 +301,10 @@ class VersionedObject(metaclass=__Meta):
             attrs = copy.deepcopy(attrs)
 
             # Attempt migrations
-            for fromversion, toversion, migrate in cls._vobj__all_migrations():
-                if fromversion == current_version:
-                    attrs = migrate(attrs)
-
-                    current_version = toversion
-                    if toversion == version:
-                        break
+            migrations = cls._vobj__all_migrations()
+            for _, toversion, migrate in _find_migration_path(migrations, old_version, version):
+                attrs = migrate(attrs)
+                current_version = toversion
 
             if current_version != version:
                 result.success = False
