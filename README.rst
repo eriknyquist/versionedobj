@@ -811,6 +811,10 @@ with Linux debian 4.19.0-21-amd64.
 
 .. image:: https://github.com/eriknyquist/versionedobj/raw/master/images/performance_graph.png
 
+To measure how long it takes to serialize and deserialize large objects of different shapes, run
+``python tests/performance_tests/benchmark.py``. Pass the path of a directory containing another
+version of the ``versionedobj`` package to measure that version instead.
+
 Contributions
 -------------
 

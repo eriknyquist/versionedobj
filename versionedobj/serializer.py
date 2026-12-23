@@ -1,6 +1,5 @@
 import os
 import copy
-import functools
 import inspect
 import json
 import shutil
@@ -9,7 +8,7 @@ from collections.abc import Mapping
 
 from versionedobj.object import VersionedObject, CustomValue
 from versionedobj.utils import (_ObjField, _walk_obj_attrs, _is_instance_field, _field_should_be_skipped, _obj_to_dict,
-                                _copy_value, _check_filters)
+                                _copy_value, _check_filters, _get_instance_fields, _SIMPLE_TYPES)
 from versionedobj.exceptions import LoadObjectError, MigrationError, InputValidationError
 
 
@@ -79,6 +78,16 @@ def _is_filter_inside(dotname, names):
     Check if any names in an 'only' or 'ignore' list are inside the given nested object
     """
     return any(n.startswith(dotname + '.') for n in names)
+
+
+class _LoadPlan(object):
+    """
+    Everything that needs to be done to load data into an object, after checking all of the data
+    """
+    def __init__(self):
+        self.values = []         # (object, field name, new value)
+        self.custom_values = []  # (object, field name, CustomValue instance, data)
+        self.load_funcs = []     # Functions to call, which cannot fail
 
 
 def _walk_dict_attrs(obj, parent_attrs, only=[], ignore=[]):
@@ -191,7 +200,7 @@ class Serializer(object):
         :return: object data as a dict
         :rtype: dict
         """
-        return _copy_value(_obj_to_dict(self._get_obj(obj), only, ignore))
+        return _obj_to_dict(self._get_obj(obj), only, ignore, copy_values=True)
 
     def validate_dict(self, attrs, obj=None, only=[], ignore=[]):
         """
@@ -217,12 +226,7 @@ class Serializer(object):
 
         try:
             _, attrs = self._migrate(attrs, obj)
-            self._validate_names(attrs, obj, only, ignore)
-
-            for field in _walk_dict_attrs(obj, attrs, only, ignore):
-                val = field.parent_obj.__dict__[field.fieldname]
-                if isinstance(val, CustomValue):
-                    val._vobj__prepare_load(field.value)
+            self._plan_load(attrs, obj, True, only, ignore, copy_values=False)
         except MigrationError as e:
             raise InputValidationError(str(e)) from e
 
@@ -309,55 +313,136 @@ class Serializer(object):
         _check_filters(only, ignore)
         _check_dict(attrs)
         obj = self._get_obj(obj)
+        return self._load(attrs, obj, validate, only, ignore)
+
+    def _load(self, attrs, obj, validate=True, only=[], ignore=[], copy_values=True):
         migration_result, attrs = self._migrate(attrs, obj)
+        if migration_result is not None:
+            # Migration functions might add values that are also used somewhere else
+            copy_values = True
 
-        if validate:
-            # Items in ListFields are validated below, when preparing to load them
-            self._validate_names(attrs, obj, only, ignore)
-
-        # Exclude version field, without modifying the caller's dict
-        attrs = {n: attrs[n] for n in attrs if n != 'version'}
-
-        # Walk the whole dict before changing the object, so that nothing is loaded if the dict
+        # Everything is checked before changing the object, so that nothing is loaded if the dict
         # contains invalid list items, or unrecognized names (these are always rejected, even
         # without validation)
-        custom_values = []
-        load_funcs = []
-        for field in _walk_dict_attrs(obj, attrs, only, ignore):
-            val = field.parent_obj.__dict__[field.fieldname]
-
-            if isinstance(val, CustomValue):
-                load_func = val._vobj__prepare_load(field.value)
-                if load_func is None:
-                    custom_values.append((field, val))
-                else:
-                    load_funcs.append(load_func)
-            else:
-                value = field.value if field.is_new_object else _copy_value(field.value)
-                load_funcs.append(functools.partial(setattr, field.parent_obj, field.fieldname, value))
+        plan = self._plan_load(attrs, obj, validate, only, ignore, copy_values)
 
         # User-defined from_dict methods might fail, so call them before changing anything else
-        self._load_custom_values(custom_values)
+        self._load_custom_values(plan.custom_values, copy_values)
 
-        for load_func in load_funcs:
+        for parent_obj, name, value in plan.values:
+            setattr(parent_obj, name, value)
+
+        for load_func in plan.load_funcs:
             load_func()
 
         return migration_result
 
-    def _load_custom_values(self, custom_values):
+    def _plan_load(self, attrs, obj, validate, only, ignore, copy_values):
+        plan = None
+        if not only and not ignore:
+            plan = self._plan_load_unfiltered(attrs, obj, validate, copy_values)
+
+        if plan is None:
+            if validate:
+                self._validate_names(attrs, obj, only, ignore)
+
+            plan = _LoadPlan()
+            attrs = {n: attrs[n] for n in attrs if n != 'version'}
+
+            for field in _walk_dict_attrs(obj, attrs, only, ignore):
+                val = field.parent_obj.__dict__[field.fieldname]
+                if isinstance(val, CustomValue):
+                    plan.custom_values.append((field.parent_obj, field.fieldname, val, field.value))
+                else:
+                    value = _copy_value(field.value) if copy_values and not field.is_new_object else field.value
+                    plan.values.append((field.parent_obj, field.fieldname, value))
+
+        # Check the contents of ListFields after all names have been checked
+        custom_values = plan.custom_values
+        plan.custom_values = []
+        for custom_value in custom_values:
+            load_func = custom_value[2]._vobj__prepare_load(custom_value[3], copy_values)
+            if load_func is None:
+                plan.custom_values.append(custom_value)
+            else:
+                plan.load_funcs.append(load_func)
+
+        return plan
+
+    def _plan_load_unfiltered(self, attrs, obj, validate, copy_values):
+        """
+        Check data and create a _LoadPlan in a single pass. This is a lot faster than the general
+        method in _plan_load, because the full names of fields are not needed.
+
+        :return: _LoadPlan instance, or None if there might be anything wrong with the data. The\
+            general method must be used in this case, which also provides the error messages.
+        """
+        plan = _LoadPlan()
+        stack = [(obj, attrs)]
+
+        while stack:
+            parent_obj, attrs = stack.pop(0)
+            fields = _get_instance_fields(parent_obj)
+            num_missing = len(fields) - len(attrs)
+
+            if parent_obj is obj:
+                # Not loaded, and doesn't have to be in the dict
+                num_missing += ('version' in attrs) - ('version' in fields)
+
+            if validate and num_missing != 0:
+                return None
+
+            for n in attrs:
+                if n == 'version' and parent_obj is obj:
+                    continue
+
+                if n not in fields:
+                    return None
+
+                value = attrs[n]
+                old_value = fields[n]
+                is_simple = type(value) in _SIMPLE_TYPES
+
+                if type(old_value) in _SIMPLE_TYPES and is_simple:
+                    plan.values.append((parent_obj, n, value))
+
+                elif isinstance(old_value, CustomValue):
+                    plan.custom_values.append((parent_obj, n, old_value, value))
+
+                elif not is_simple and isinstance(value, Mapping):
+                    nested_obj = old_value
+                    if not isinstance(old_value, VersionedObject):
+                        nested_obj = parent_obj._vobj__create_nested(n)
+                        if nested_obj is not None:
+                            plan.values.append((parent_obj, n, nested_obj))
+
+                    if nested_obj is not None:
+                        stack.append((nested_obj, value))
+                    else:
+                        plan.values.append((parent_obj, n, _copy_value(value) if copy_values else value))
+
+                elif validate and value is not None and isinstance(old_value, VersionedObject):
+                    return None
+
+                else:
+                    plan.values.append((parent_obj, n, _copy_value(value) if copy_values else value))
+
+        return plan
+
+    def _load_custom_values(self, custom_values, copy_values):
         backups = []
         try:
-            for field, val in custom_values:
+            for parent_obj, name, val, attrs in custom_values:
                 try:
-                    backups.append((field, copy.deepcopy(val)))
+                    backups.append((parent_obj, name, copy.deepcopy(val)))
                 except Exception:
                     # Can't be copied, so there is no way to restore it
                     pass
 
-                val.from_dict(_copy_value(field.value))
+                val.from_dict(_copy_value(attrs) if copy_values else attrs)
         except BaseException:
-            for field, backup in backups:
-                setattr(field.parent_obj, field.fieldname, backup)
+            for parent_obj, name, backup in backups:
+                setattr(parent_obj, name, backup)
 
             raise
 
@@ -374,7 +459,13 @@ class Serializer(object):
         :return: Object data as a JSON string
         :rtype: str
         """
-        return json.dumps(self.to_dict(obj, only, ignore), indent=indent)
+        if type(self).to_dict is Serializer.to_dict:
+            # No need to copy anything, since the dict is not used after this
+            attrs = _obj_to_dict(self._get_obj(obj), only, ignore)
+        else:
+            attrs = self.to_dict(obj, only, ignore)
+
+        return json.dumps(attrs, indent=indent)
 
     def from_json(self, jsonstr, obj=None, validate=True, only=[], ignore=[]):
         """
@@ -405,7 +496,13 @@ class Serializer(object):
         except (ValueError, RecursionError) as e:
             raise LoadObjectError(f"JSON decode failure: {e}") from e
 
-        return self.from_dict(d, obj, validate, only, ignore)
+        if type(self).from_dict is not Serializer.from_dict:
+            return self.from_dict(d, obj, validate, only, ignore)
+
+        # No need to copy anything, since the parsed data is not used by anything else
+        _check_filters(only, ignore)
+        _check_dict(d)
+        return self._load(d, self._get_obj(obj), validate, only, ignore, copy_values=False)
 
     def to_file(self, filename, obj=None, indent=None, only=[], ignore=[]):
         """

@@ -1,17 +1,20 @@
+import gc
 import importlib
+import statistics
 import time
 import string
 import random
 import sys
 import os
+import tempfile
 
 import matplotlib
 import matplotlib.pyplot as plt
 
+# Use the versionedobj package in this repository, even if another version is installed
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
 from versionedobj import Serializer
-
-
-sys.path.insert(0, os.path.dirname(__file__))
 
 
 def gen_random_string():
@@ -46,57 +49,55 @@ def generate_big_class(filename, nesting_levels=100, vars_per_level=1000):
 
         fh.write(f"    var{vars_per_level - 1} = NestedConfig{nesting_levels - 1}()\n")
 
-def run_test_iterations(index, nesting_levels, vars_per_level, num_iterations=5):
+def measure(func, num_iterations):
+    """
+    Returns the median time taken to call a function, in milliseconds. The median is used so that
+    a few slow calls, caused by other things running at the same time, don't affect the result.
+    """
+    times = []
+
+    # Garbage collection takes a lot longer than the function itself, and only happens during
+    # some of the calls, which causes big random spikes in the graph
+    gc.collect()
+    gc.disable()
+    try:
+        for _ in range(num_iterations):
+            start = time.perf_counter()
+            func()
+            times.append((time.perf_counter() - start) * 1000)
+    finally:
+        gc.enable()
+
+    return statistics.median(times)
+
+def run_test_iterations(module_dir, index, nesting_levels, vars_per_level, num_iterations=25):
     # Generate module
     classname = f"big_test_class{index}"
-    generate_big_class(f"{classname}.py", nesting_levels, vars_per_level)
+    filename = os.path.join(module_dir, f"{classname}.py")
+    generate_big_class(filename, nesting_levels, vars_per_level)
 
     # Import module
     importlib.invalidate_caches()
     big_test_class = importlib.import_module(f"{classname}")
-
-    init_start = time.time()
-    ser = Serializer()
-    cfg = big_test_class.BigTestConfig()
-    init_time = time.time() - init_start
-
-    to_dict_times = []
-    to_json_times = []
-    from_dict_times = []
-    from_json_times = []
-    j = ""
+    os.remove(filename)
 
     print(f"Generating data point #{index}")
-    for i in range(num_iterations):
-        to_dict_start = time.time()
-        d = ser.to_dict(cfg)
-        to_dict_times.append(int((time.time() - to_dict_start) * 1000))
 
-        to_json_start = time.time()
-        j = ser.to_json(cfg)
-        to_json_times.append(int((time.time() - to_json_start) * 1000))
+    ser = Serializer()
+    cfg = big_test_class.BigTestConfig()
+    d = ser.to_dict(cfg)
+    j = ser.to_json(cfg)
 
-        from_dict_start = time.time()
-        ser.from_dict(d, cfg, validate=False)
-        from_dict_times.append(int((time.time() - from_dict_start) * 1000))
+    return (
+        len(j),
+        measure(big_test_class.BigTestConfig, num_iterations),
+        measure(lambda: ser.to_dict(cfg), num_iterations),
+        measure(lambda: ser.to_json(cfg), num_iterations),
+        measure(lambda: ser.from_dict(d, cfg, validate=False), num_iterations),
+        measure(lambda: ser.from_json(j, cfg, validate=False), num_iterations),
+    )
 
-        from_json_start = time.time()
-        ser.from_json(j, cfg, validate=False)
-        from_json_times.append(int((time.time() - from_json_start) * 1000))
-
-        print(f"completed iteration {i + 1}/{num_iterations}")
-
-    to_dict_avg = sum(to_dict_times) / num_iterations
-    to_json_avg = sum(to_json_times) / num_iterations
-    from_dict_avg = sum(from_dict_times) / num_iterations
-    from_json_avg = sum(from_json_times) / num_iterations
-
-    os.remove(f"{classname}.py")
-    print("")
-
-    return len(j), init_time, to_dict_avg, to_json_avg, from_dict_avg, from_json_avg
-
-def main():
+def main(module_dir):
     json_lens = []
     init_times = []
     to_dict_times = []
@@ -111,7 +112,7 @@ def main():
         nesting_levels.append(nesting_level)
         vars_per_levels.append(vars_per_level)
 
-        json_len, init_time, to_dict_time, to_json_time, from_dict_time, from_json_time = run_test_iterations(index, nesting_level, vars_per_level)
+        json_len, init_time, to_dict_time, to_json_time, from_dict_time, from_json_time = run_test_iterations(module_dir, index, nesting_level, vars_per_level)
         json_lens.append(json_len)
         init_times.append(init_time)
         to_dict_times.append(to_dict_time)
@@ -201,4 +202,6 @@ def main():
     plt.show()
 
 if __name__ == "__main__":
-    main()
+    with tempfile.TemporaryDirectory() as module_dir:
+        sys.path.insert(0, module_dir)
+        main(module_dir)

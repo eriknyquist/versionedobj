@@ -4,6 +4,10 @@ from collections.abc import Mapping, MutableSequence, Set
 from versionedobj.exceptions import InvalidFilterError
 
 
+# Types that never need to be copied, and never contain other values
+_SIMPLE_TYPES = frozenset((str, int, float, bool, type(None)))
+
+
 class _ObjField(object):
     """
     Represents a dynamic view of a single field in a versioned object. Can be used
@@ -81,16 +85,81 @@ def _iter_obj_attrs(obj):
         yield n
 
 
+def _is_internal_name(name):
+    return name.startswith('__') or name.startswith('_vobj__')
+
+
+class _ClassInfo(object):
+    """
+    Information about a VersionedObject class that is needed for every instance, and is slow
+    to collect. Use _get_class_info to get an instance of this class.
+    """
+
+    # Incremented whenever any VersionedObject class is changed, since this can also affect
+    # classes that inherit from it
+    current_revision = 0
+
+    def __init__(self, cls):
+        self.revision = _ClassInfo.current_revision
+
+        # Names of methods, properties and other descriptors, which are never fields
+        self.non_fields = set()
+        for c in cls.__mro__:
+            for n, val in c.__dict__.items():
+                if hasattr(type(val), '__get__') and hasattr(type(getattr(cls, n, None)), '__get__'):
+                    self.non_fields.add(n)
+
+        # List of functions/values used to create instances, set when the first one is created
+        self.defaults = None
+
+        # Changes to other types of classes don't increment the revision, so save their current
+        # attributes. The values are also saved, so that their IDs can't be re-used.
+        self.other_classes = [(c, list(c.__dict__.values()), self._get_attr_ids(c)) for c in cls.__mro__
+                              if c is not object and not isinstance(c, type(_ObjField.obj_class))]
+
+    @staticmethod
+    def _get_attr_ids(cls):
+        return tuple(cls.__dict__), tuple(map(id, cls.__dict__.values()))
+
+    def is_valid(self):
+        if self.revision != _ClassInfo.current_revision:
+            return False
+
+        for c, _, attr_ids in self.other_classes:
+            if self._get_attr_ids(c) != attr_ids:
+                return False
+
+        return True
+
+
+def _get_class_info(cls):
+    info = cls.__dict__.get('_vobj__class_info')
+    if info is None or not info.is_valid():
+        info = _ClassInfo(cls)
+        # Bypass __setattr__ in the metaclass, because it increments the revision
+        type.__setattr__(cls, '_vobj__class_info', info)
+
+    return info
+
+
 def _is_instance_field(obj, name):
     """
     Check if a name is the name of a field in a versioned object instance. This is not the case
     for methods, or for internal attributes like __dict__. It is also not the case for instance
     attributes that belong to a descriptor in the class, e.g. functools.cached_property.
     """
-    if name not in obj.__dict__ or name.startswith('__') or name.startswith('_vobj__'):
-        return False
+    return (name in obj.__dict__ and not _is_internal_name(name)
+            and name not in _get_class_info(type(obj)).non_fields)
 
-    return not hasattr(type(getattr(type(obj), name, None)), '__get__')
+
+def _get_instance_fields(obj):
+    """
+    Get a dict containing the names and values of all fields that are directly inside a versioned
+    object instance. This is the same as checking all attributes with _is_instance_field, but faster.
+    """
+    non_fields = _get_class_info(type(obj)).non_fields
+    return {n: v for n, v in obj.__dict__.items()
+            if n not in non_fields and not (n[:1] == '_' and _is_internal_name(n))}
 
 
 def _field_matches(dotname, name):
@@ -136,12 +205,8 @@ def _walk_obj_attrs(parent_obj, only=[], ignore=[]):
     while obj_stack:
         fieldname, parents, obj = obj_stack.pop(0)
 
-        for n in obj.__dict__:
-            if not _is_instance_field(obj, n):
-                continue
-
-            p = parents if fieldname is None else parents + [fieldname]
-            value = obj.__dict__[n]
+        p = parents if fieldname is None else parents + [fieldname]
+        for n, value in _get_instance_fields(obj).items():
             field = _ObjField(p, n, value, obj)
 
             if isinstance(value, _ObjField.obj_class):
@@ -183,7 +248,7 @@ def _check_filter_names(obj, names):
 def _copy_json_value(value):
     # Handle the types used in JSON data directly, since this is a lot faster than deepcopy
     cls = type(value)
-    if cls in (str, int, float, bool, type(None)):
+    if cls in _SIMPLE_TYPES:
         return value
 
     if cls is list:
@@ -243,21 +308,75 @@ def _hash_value(value):
         return 0
 
 
-def _obj_to_dict(obj, only=[], ignore=[]):
+def _nested_to_dict(obj, copy_values):
+    """
+    Serialize all fields in an object instance to a dict. This does the same thing as _obj_to_dict
+    without any filters, but a lot faster, because the full names of fields are not needed.
+
+    :return: tuple containing the dict, and the number of nesting levels above the first value\
+        that is not a nested object (None if there are no values)
+    """
+    ret = {}
+    nested_objs = []
+    for n, value in _get_instance_fields(obj).items():
+        if type(value) in _SIMPLE_TYPES:
+            ret[n] = value
+        elif isinstance(value, _ObjField.obj_class):
+            nested_objs.append((n, value))
+        elif hasattr(value, '_vobj__to_dict'):
+            ret[n] = value._vobj__to_dict(copy_values)
+        else:
+            if hasattr(value, 'to_dict'):
+                value = value.to_dict()
+
+            ret[n] = _copy_value(value) if copy_values else value
+
+    if not nested_objs:
+        return ret, 0 if ret else None
+
+    level = 0 if ret else None
+    nested_dicts = []
+    for n, value in nested_objs:
+        attrs, nested_level = _nested_to_dict(value, copy_values)
+        if nested_level is not None:
+            nested_dicts.append((nested_level + 1, n, attrs))
+
+    # Use the same order as _obj_to_dict, which goes through all fields one level at a time
+    nested_dicts.sort(key=lambda d: d[0])
+    for _, n, attrs in nested_dicts:
+        ret[n] = attrs
+
+    if level is None and nested_dicts:
+        level = nested_dicts[0][0]
+
+    return ret, level
+
+
+def _obj_to_dict(obj, only=[], ignore=[], copy_values=False):
     """
     Serialize an object instance to a dict
     :param parent_obj: Versioned object to convert to dict
     :param list only: List of 'only' names
     :param list ignore: List of 'ignore' names
+    :param bool copy_values: If False, then the dict might contain the same lists/dicts as the object
     """
     _check_filters(only, ignore)
+    if not only and not ignore:
+        try:
+            return _nested_to_dict(obj, copy_values)[0]
+        except RecursionError:
+            # Too many nesting levels, the general method below doesn't have this problem
+            pass
+
     _check_filter_names(obj, only or ignore)
 
     ret = {}
     for field in _walk_obj_attrs(obj, only, ignore):
-        if hasattr(field.value, 'to_dict'):
-            field.value = field.value.to_dict()
+        value = field.value
+        if hasattr(value, 'to_dict'):
+            value = value.to_dict()
 
+        field.value = _copy_value(value) if copy_values else value
         ret = field.set_dict_field(ret)
 
     return ret

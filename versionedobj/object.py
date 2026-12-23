@@ -6,7 +6,7 @@ from collections import namedtuple
 from collections.abc import Mapping, MutableMapping, MutableSequence, MutableSet
 
 from versionedobj.exceptions import InvalidVersionAttributeError, InputValidationError
-from versionedobj.utils import _ObjField, _iter_obj_attrs, _walk_obj_attrs, _is_instance_field, _obj_to_dict, _hash_value, _copy_value
+from versionedobj.utils import _ObjField, _iter_obj_attrs, _walk_obj_attrs, _is_instance_field, _obj_to_dict, _hash_value, _copy_value, _get_class_info, _ClassInfo, _SIMPLE_TYPES
 
 
 def add_migration(migration_func, cls, from_version, to_version):
@@ -110,10 +110,17 @@ class CustomValue(object):
         except NotImplementedError:
             return object.__hash__(self)
 
-    def _vobj__prepare_load(self, attrs):
+    def _vobj__to_dict(self, copy_values):
+        value = self.to_dict()
+        return _copy_value(value) if copy_values else value
+
+    def _vobj__prepare_load(self, attrs, copy_values):
         """
         Optionally check and prepare data for loading, without changing this object instance
 
+        :param attrs: data to load
+        :param bool copy_values: If False, then the data is not used by anything else, and does not\
+            need to be copied
         :return: function which performs the load using the prepared data, and cannot fail,\
             or None if this is not supported, and from_dict must be used instead
         """
@@ -125,6 +132,14 @@ def _copy_default_value(val):
     Copy a default value, so that changing the value on an object instance does not
     affect the class attribute or any other instances
     """
+    cls = type(val)
+    if cls in _SIMPLE_TYPES:
+        return val
+
+    # A lot faster than deepcopy, and does the same thing for lists of simple values
+    if cls is list and all(type(v) in _SIMPLE_TYPES for v in val):
+        return val.copy()
+
     try:
         return copy.deepcopy(val)
     except Exception:
@@ -230,7 +245,8 @@ def _find_explicit_values(obj, construct, snapshot=None, parents=()):
         if snapshot is None:
             new_val = get_new_value(n)
             is_nested = isinstance(val, VersionedObject) and val.__class__ is new_val.__class__
-            is_set = not _is_same_value(val, new_val)
+            # Nested objects are checked one value at a time below, comparing them here would be slow
+            is_set = not is_nested and not _is_same_value(val, new_val)
         else:
             old_val = snapshot.get(n, _MISSING)
             is_nested = isinstance(val, VersionedObject) and isinstance(old_val, _NestedSnapshot) and old_val.obj is val
@@ -346,7 +362,12 @@ class __Meta(type):
 
     def __setattr__(cls, name, val):
         super().__setattr__(name, val)
+        _ClassInfo.current_revision += 1
         cls._vobj__save_nested_default(name, val)
+
+    def __delattr__(cls, name):
+        super().__delattr__(name)
+        _ClassInfo.current_revision += 1
 
     def __call__(cls, *args, **kwargs):
         ret = super().__call__(*args, **kwargs)
@@ -479,15 +500,34 @@ class VersionedObject(metaclass=__Meta):
         return (obj, fieldname) if _is_instance_field(obj, fieldname) else (None, None)
 
     def _vobj__populate_instance(self):
-        for n, val in _iter_class_fields(self.__class__):
-            if isinstance(val, VersionedObject) or (inspect.isclass(val) and issubclass(val, VersionedObject)):
-                val = self._vobj__create_nested(n)
-            elif inspect.isclass(val) and issubclass(val, CustomValue):
-                val = val()
-            else:
-                val = _copy_default_value(val)
+        info = _get_class_info(self.__class__)
+        if info.defaults is None:
+            info.defaults = [self._vobj__get_default(n, val) for n, val in _iter_class_fields(self.__class__)]
 
-            setattr(self, n, val)
+        if type(self).__setattr__ is object.__setattr__:
+            attrs = self.__dict__
+            for n, val, create in info.defaults:
+                attrs[n] = val if create is None else create(val)
+        else:
+            for n, val, create in info.defaults:
+                setattr(self, n, val if create is None else create(val))
+
+    @classmethod
+    def _vobj__get_default(cls, name, val):
+        """
+        :return: tuple containing the field name, default value, and a function that creates the\
+            value for a new instance from the default value (None if it can be used directly)
+        """
+        if type(val) in _SIMPLE_TYPES:
+            return name, val, None
+
+        if isinstance(val, VersionedObject) or (inspect.isclass(val) and issubclass(val, VersionedObject)):
+            return name, name, cls._vobj__create_nested
+
+        if inspect.isclass(val) and issubclass(val, CustomValue):
+            return name, val, lambda c: c()
+
+        return name, val, _copy_default_value
 
     @classmethod
     def _vobj__create_nested(cls, name):
@@ -538,6 +578,9 @@ class VersionedObject(metaclass=__Meta):
     @classmethod
     def _vobj__migrate(cls, version, attrs):
         old_version = attrs.get('version', None)
+        if type(old_version) in _SIMPLE_TYPES and old_version == version:
+            return None, attrs
+
         current_version = old_version
 
         result = None

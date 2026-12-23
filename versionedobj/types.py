@@ -3,6 +3,7 @@ from collections.abc import Mapping, MutableSequence
 
 from versionedobj.object import CustomValue, VersionedObject
 from versionedobj.serializer import Serializer
+from versionedobj.utils import _obj_to_dict
 from versionedobj.exceptions import MigrationError, InputValidationError
 
 
@@ -194,7 +195,7 @@ class ListField(CustomValue, MutableSequence):
         """
         self._values = self._load_items(attrs)
 
-    def _load_items(self, attrs):
+    def _load_items(self, attrs, copy_values=True):
         """
         Create new object instances from serialized data, without changing the list
         """
@@ -210,13 +211,13 @@ class ListField(CustomValue, MutableSequence):
 
         values = []
         for i, d in enumerate(items):
-            if not isinstance(d, Mapping):
+            if type(d) is not dict and not isinstance(d, Mapping):
                 raise InputValidationError(f"Invalid {name} item at list index {i}: expected a dict, "
                                            f"got {type(d).__name__}")
 
             ins = self._obj_class()
             try:
-                self._serializer.from_dict(d, ins)
+                self._serializer._load(d, ins, copy_values=copy_values)
             except InputValidationError as e:
                 raise InputValidationError(f"Invalid {name} item at list index {i}: {e}") from e
             except MigrationError as e:
@@ -226,12 +227,19 @@ class ListField(CustomValue, MutableSequence):
 
         return values
 
-    def _vobj__prepare_load(self, attrs):
+    def _vobj__to_dict(self, copy_values):
+        if type(self).to_dict is not ListField.to_dict:
+            # A subclass has custom saving behaviour, which must not be bypassed
+            return super()._vobj__to_dict(copy_values)
+
+        return [_obj_to_dict(i, copy_values=copy_values) for i in self._values]
+
+    def _vobj__prepare_load(self, attrs, copy_values):
         if type(self).from_dict is not ListField.from_dict:
             # A subclass has custom loading behaviour, which must not be bypassed
             return None
 
-        values = self._load_items(attrs)
+        values = self._load_items(attrs, copy_values)
 
         def load():
             self._values = values
