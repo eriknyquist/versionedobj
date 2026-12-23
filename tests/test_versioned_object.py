@@ -933,3 +933,34 @@ class TestVersionedObject(TestCase):
             val = lock
 
         self.assertIs(lock, TestConfig().val)
+
+    def test_object_len_after_changes(self):
+        """
+        Tests that the length always matches the number of fields, after resetting the object
+        to default values, and after adding, removing, or replacing attributes
+        """
+        class NestedConfig(VersionedObject):
+            var1 = 1
+            var2 = 2
+
+        class TestConfig(VersionedObject):
+            var1 = 1
+            nested = NestedConfig
+
+        cfg = TestConfig()
+        for _ in range(3):
+            Serializer(cfg).reset_to_defaults()
+            self.assertEqual(3, len(cfg))
+            self.assertEqual(3, len(list(cfg)))
+
+        cfg.added = 5
+        cfg.nested.added = 6
+        self.assertEqual(5, len(cfg))
+        self.assertEqual(5, len(list(cfg)))
+
+        del cfg.added
+        self.assertEqual(4, len(cfg))
+
+        cfg.nested = None
+        self.assertEqual(2, len(cfg))
+        self.assertEqual(2, len(list(cfg)))

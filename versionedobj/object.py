@@ -194,7 +194,6 @@ class VersionedObject(metaclass=__Meta):
         :param dict: map of initial values. Keys are the field name, and values are\
             the initial values to set.
         """
-        self._vobj__field_count = 0
         self._vobj__populate_instance()
 
         # Set alternate initial values, if any
@@ -255,7 +254,7 @@ class VersionedObject(metaclass=__Meta):
         return hash(json.dumps(_obj_to_dict(self)))
 
     def __len__(self):
-        return self._vobj__field_count
+        return sum(1 for _ in _walk_obj_attrs(self))
 
     def _vobj__populate_instance(self):
         for n, val in _iter_class_fields(self.__class__):
@@ -273,9 +272,6 @@ class VersionedObject(metaclass=__Meta):
                                                         "Only the top-level object can have a version attribute.")
 
                 val = vobj_class()
-                self._vobj__field_count += val._vobj__field_count
-            else:
-                self._vobj__field_count += 1
 
             setattr(self, n, val)
 
