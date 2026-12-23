@@ -1,12 +1,12 @@
 import inspect
-from collections.abc import Mapping
+from collections.abc import Mapping, MutableSequence
 
 from versionedobj.object import CustomValue, VersionedObject
 from versionedobj.serializer import Serializer
 from versionedobj.exceptions import LoadObjectError, InputValidationError
 
 
-class ListField(CustomValue):
+class ListField(CustomValue, MutableSequence):
     """
     List class that allows putting a sequence of VersionedObject instances in a
     single VersionedObject field. Behaves like a regular python list, except that it
@@ -21,25 +21,25 @@ class ListField(CustomValue):
             # Arg is the object class for this list
             self._obj_class = arg
         else:
-            # Arg is an interable of instance values
-            iterable = True
+            # Arg is an iterable of instance values. Only iterate over it once, it may be a generator
             try:
-                _ = [i for i in arg]
+                values = list(arg)
             except TypeError:
-                iterable = False
+                values = []
 
-            if iterable:
-                for i in arg:
-                    if not isinstance(i, VersionedObject):
-                        raise ValueError("ListField may only contain VersionedObject instances")
+            if isinstance(arg, ListField):
+                self._obj_class = arg._obj_class
 
-                    if self._obj_class is None:
-                        self._obj_class = i.__class__
-                    else:
-                        if self._obj_class != i.__class__:
-                            raise ValueError("ListField may only contain objects of the same class")
+            for i in values:
+                if not isinstance(i, VersionedObject):
+                    raise ValueError("ListField may only contain VersionedObject instances")
 
-                    self._values.append(i)
+                if self._obj_class is None:
+                    self._obj_class = i.__class__
+
+                self._check_value(i)
+
+            self._values = values
 
         if self._obj_class is None:
             raise ValueError("Invalid argument, provide a VersionedObject class or a list of VersionedObject instances")
@@ -47,12 +47,22 @@ class ListField(CustomValue):
         self._serializer = Serializer(self._obj_class)
 
     def _check_value(self, v):
-        if not isinstance(v, self._obj_class):
+        # Instances of sub-classes are not allowed, because the class of each item is not saved,
+        # and all items are loaded as instances of the same class
+        if v.__class__ is not self._obj_class:
             raise ValueError(f"Only instances of the {self._obj_class.__name__} class can be added to this list")
 
-    def _check_index(self, i):
-        if i >= len(self._values):
-            raise IndexError("List index out of bounds")
+    def _check_values(self, values):
+        values = list(values)
+        for v in values:
+            self._check_value(v)
+
+        return values
+
+    def _new_list(self, values):
+        ret = ListField(self._obj_class)
+        ret._values = values
+        return ret
 
     def __str__(self):
         return str(self._values)
@@ -61,16 +71,19 @@ class ListField(CustomValue):
         return self.__str__()
 
     def __getitem__(self, i):
-        self._check_index(i)
+        if isinstance(i, slice):
+            return self._new_list(self._values[i])
+
         return self._values[i]
 
     def __setitem__(self, i, v):
-        self._check_index(i)
-        self._check_value(v)
-        self._values[i] = v
+        if isinstance(i, slice):
+            self._values[i] = self._check_values(v)
+        else:
+            self._check_value(v)
+            self._values[i] = v
 
     def __delitem__(self, i):
-        self._check_index(i)
         del self._values[i]
 
     def __len__(self):
@@ -80,36 +93,30 @@ class ListField(CustomValue):
         return (i for i in self._values)
 
     def __add__(self, other):
-        if isinstance(other, ListField):
-            othervals = other._values
-        else:
-            othervals = other
+        return self._new_list(self._values + self._check_values(other))
 
-        return ListField(self._values + list(othervals))
+    def __radd__(self, other):
+        return self._new_list(self._check_values(other) + self._values)
 
     def __iadd__(self, other):
-        if isinstance(other, ListField):
-            othervals = other._values
-        else:
-            othervals = other
-
-        self._values += list(othervals)
+        self.extend(other)
         return self
 
     def __eq__(self, other):
         if isinstance(other, ListField):
-            othervals = other._values
-        else:
-            othervals = other
+            return self._values == other._values
 
-        return list(self._values) == list(othervals)
+        if isinstance(other, list):
+            return self._values == other
+
+        return NotImplemented
 
     def append(self, v):
         """
         Append a value to the list
 
         :param versionedobj.VersionedObject v: value to append
-        :raises ValueError: if v is not an instance of a VersionedObject
+        :raises ValueError: if v is not an instance of the class that this list contains
         """
         self._check_value(v)
         self._values.append(v)
@@ -120,12 +127,47 @@ class ListField(CustomValue):
 
         :param int i: list position to insert new item at
         :param versionedobj.VersionedObject v: value to insert
-        :raises ValueError: if v is not an instance of a VersionedObject
-        :raises IndexError: if i is not a valid index in the list
+        :raises ValueError: if v is not an instance of the class that this list contains
+        :raises IndexError: if i is greater than the length of the list
         """
-        self._check_index(i)
+        if i > len(self._values):
+            raise IndexError("List index out of bounds")
+
         self._check_value(v)
         self._values.insert(i, v)
+
+    def extend(self, values):
+        """
+        Append multiple values to the list. If any value is invalid, the list is not changed.
+
+        :param values: iterable of values to append
+        :raises ValueError: if any value is not an instance of the class that this list contains
+        """
+        self._values.extend(self._check_values(values))
+
+    def clear(self):
+        """
+        Remove all values from the list
+        """
+        self._values.clear()
+
+    def copy(self):
+        """
+        Create a new list containing the same values
+
+        :return: new list
+        :rtype: ListField
+        """
+        return self._new_list(self._values.copy())
+
+    def sort(self, *, key=None, reverse=False):
+        """
+        Sort the list in place
+
+        :param callable key: function that returns the value to sort by, for a list item
+        :param bool reverse: if True, sort in descending order
+        """
+        self._values.sort(key=key, reverse=reverse)
 
     def to_dict(self):
         """

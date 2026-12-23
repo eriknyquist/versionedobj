@@ -326,12 +326,14 @@ can also use these parameters to load data containing fields that your object do
 versionedobj.ListField: store a sequence of objects in a single field
 ---------------------------------------------------------------------
 
-``versionedobj.ListField`` is a list class that behaves exactly like a regular python list,
-except for the following 2 differences:
+``versionedobj.ListField`` is a list class that behaves like a regular python list, except for
+the following differences:
 
 * Only instances of a class which is a subclass of the ``VersionedObject`` may be added to lists
   (ValueError is raised otherwise)
-* Only instances of the same class may be added to a single list (ValueError is raised otherwise)
+* Only instances of the same class may be added to a single list (ValueError is raised otherwise).
+  This does not include instances of sub-classes
+* Inserting past the end of the list with ``insert()`` raises IndexError
 
 You can assign a ``versionedobj.ListField`` instance as the value for a field in your versioned object
 class definition, and that field can then hold a sequence of multiple versioned objects. This
