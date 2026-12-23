@@ -1,5 +1,5 @@
 name: Tests
-on: [push]
+on: [push, pull_request]
 jobs:
   test:
     # Pinned because newer Ubuntu images do not provide Python 3.8 and 3.9

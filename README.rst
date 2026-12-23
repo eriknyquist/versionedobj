@@ -87,6 +87,9 @@ values that you don't set will use the default values from the nested class:
 
 The values must be set on the instance before it is assigned to the class attribute.
 
+A nested object can also be set to ``None`` in an object instance, for example if it is optional.
+It is then saved as ``null``. A new nested object is created if data for it is loaded later.
+
 Inheritance
 ***********
 
@@ -270,8 +273,27 @@ a single ``versionedobj.Serializer`` instance for multiple object types:
     serializer.from_json(a_jsonstr, a)
     serializer.from_json(b_jsonstr, b)
 
+Limitations of the JSON format
+------------------------------
+
+Some values are changed when they are saved as JSON, and loaded again:
+
+* Tuples are loaded as lists
+* Dict keys that are not strings are loaded as strings, e.g. ``{1: "a"}`` is loaded as ``{"1": "a"}``
+* ``NaN`` and infinity can be saved and loaded, but other programs may not be able to read them,
+  because they are not part of the JSON standard
+
+You can use a ``CustomValue`` sub-class to control how such values are saved and loaded.
+
+If you add new attributes to an object instance, then these are also saved. The data can only be
+loaded by an object which has the same attributes, unless you use the 'only' or 'ignore' parameters.
+
 Filtering serialization/deserialization output
 ----------------------------------------------
+
+The 'only' and 'ignore' parameters described below must be lists of names. When serializing,
+``InvalidFilterError`` is raised if a name does not match any field in the object, so that a
+misspelled name can't cause the wrong data to be saved.
 
 Whitelisting by field name
 **************************
@@ -428,6 +450,9 @@ the object when you are done.
 If an exception is raised inside the ``with`` block, then nothing is saved, and the file is
 left unchanged.
 
+The file is written on a single line by default. Use the ``indent`` parameter to change this, e.g.
+``FileLoader(Recipe, "recipe.json", indent=4)``.
+
 Migrations: making use of the version number
 --------------------------------------------
 
@@ -570,7 +595,7 @@ Migrations: migrating an unversioned object
 You may run into a situation where you release an unversioned object, but then
 later you need to make changes, and migrate an unversioned object to a versioned object.
 
-This can be handled simply by passing "None" to the "add_migration()" method, for the
+This can be handled simply by passing "None" to the "migration" decorator, for the
 "from_version" parameter. For example:
 
 .. code:: python
@@ -613,6 +638,8 @@ and loading the object values. You can use the ``Serializer.validate_dict`` meth
     # Raises versionedobj.exceptions.InputValidationError because 'ingredient_12' is not a valid attribute
 
 If the object has any ``ListField`` attributes, then all of the items in the list are validated too.
+Data with an older version is migrated before it is validated, using a copy of the data. If this is
+not possible, then ``InputValidationError`` is raised.
 
 Loading partial data without validation
 ---------------------------------------
@@ -646,8 +673,8 @@ Fields that are missing from the data keep their current values:
 
 Do not disable validation when loading data from an untrusted source, since the data could then
 replace an entire nested object with some other value. Also note that validation only checks the
-names of fields, and not the types of their values, so you should always check important values
-from an untrusted source yourself.
+names of fields, and not the types of their values (a nested object can also be ``null``), so you
+should always check important values from an untrusted source yourself.
 
 Resetting object instance to default values
 -------------------------------------------

@@ -1960,8 +1960,13 @@ class TestVersionedObjectSerializer(TestCase):
         ]
 
         for name, selected, others in test_data:
-            self.assertEqual(selected, ser.to_dict(only=[name]))
-            self.assertEqual(others, ser.to_dict(ignore=[name]))
+            if name == "use":
+                # Names that don't match anything are not allowed when saving
+                self.assertRaises(InvalidFilterError, ser.to_dict, only=[name])
+                self.assertRaises(InvalidFilterError, ser.to_dict, ignore=[name])
+            else:
+                self.assertEqual(selected, ser.to_dict(only=[name]))
+                self.assertEqual(others, ser.to_dict(ignore=[name]))
 
             # Partial data should be valid, when using the filter that produced it
             ser.validate_dict(selected, only=[name])

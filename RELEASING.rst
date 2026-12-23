@@ -2,7 +2,7 @@
 #. Verify test code coverage is above minimum (``python code_coverage.py``)
 #. Bump the version number in versionedobj/__init__.py
 #. Bump the version number in sphinx_docs/source/conf.py
-#. Build HTML API docs (``cd sphinx_docs && make html && cp -r build/html ../docs``)
+#. Build HTML API docs (``cd sphinx_docs && make html && cp -r build/html/. ../docs``)
 #. Build PDF API docs (you may want to first delete/comment out the TOC at
    the top of README.rst ) (``make latexpdf``)
 #. Rename PDF API docs to ``versionedobj_x.x.x_documentation.pdf``

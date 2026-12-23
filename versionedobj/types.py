@@ -44,7 +44,7 @@ class ListField(CustomValue, MutableSequence):
         if self._obj_class is None:
             raise ValueError("Invalid argument, provide a VersionedObject class or a list of VersionedObject instances")
 
-        self._serializer = Serializer(self._obj_class)
+        self._serializer = Serializer()
 
     def _check_value(self, v):
         # Instances of sub-classes are not allowed, because the class of each item is not saved,
@@ -60,7 +60,9 @@ class ListField(CustomValue, MutableSequence):
         return values
 
     def _new_list(self, values):
-        ret = ListField(self._obj_class)
+        # Keep the same class, and any other attributes, if this is a sub-class of ListField
+        ret = self.__class__.__new__(self.__class__)
+        ret.__dict__.update(self.__dict__)
         ret._values = values
         return ret
 
@@ -158,6 +160,9 @@ class ListField(CustomValue, MutableSequence):
         :return: new list
         :rtype: ListField
         """
+        return self._new_list(self._values.copy())
+
+    def __copy__(self):
         return self._new_list(self._values.copy())
 
     def sort(self, *, key=None, reverse=False):

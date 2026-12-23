@@ -1,13 +1,16 @@
 import os
+import copy
 import functools
-from collections.abc import Mapping
 import inspect
 import json
-from json.decoder import JSONDecodeError
+import shutil
+import uuid
+from collections.abc import Mapping
 
 from versionedobj.object import VersionedObject, CustomValue
-from versionedobj.utils import _ObjField, _walk_obj_attrs, _is_instance_field, _field_should_be_skipped, _obj_to_dict, _copy_value
-from versionedobj.exceptions import InvalidFilterError, LoadObjectError, MigrationError, InputValidationError, InvalidVersionAttributeError
+from versionedobj.utils import (_ObjField, _walk_obj_attrs, _is_instance_field, _field_should_be_skipped, _obj_to_dict,
+                                _copy_value, _check_filters)
+from versionedobj.exceptions import LoadObjectError, MigrationError, InputValidationError
 
 
 def _check_dict(attrs):
@@ -15,10 +18,75 @@ def _check_dict(attrs):
         raise InputValidationError(f"Expected a dict, got {type(attrs).__name__}")
 
 
+def _write_new_file(path, text):
+    """
+    Write a file by creating a new file, and then replacing the original file with it. The
+    original file is not changed at all until the new file has been completely written.
+
+    :return: False if the original file can't be replaced safely, in which case nothing was changed
+    """
+    temp_path = f"{path}.{uuid.uuid4().hex}.tmp"
+    old_stat = os.stat(path) if os.path.exists(path) else None
+
+    if old_stat is not None and (not os.path.isfile(path) or old_stat.st_nlink > 1 or not os.access(path, os.W_OK)):
+        # Special files and hard links can't be replaced, and read-only files should not be
+        return False
+
+    try:
+        fh = open(temp_path, 'x', encoding='utf-8')
+    except OSError:
+        # Not allowed to create files in this directory, or the file name is too long
+        return False
+
+    try:
+        with fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+
+        if old_stat is not None:
+            try:
+                new_stat = os.stat(temp_path)
+                if (old_stat.st_uid, old_stat.st_gid) != (new_stat.st_uid, new_stat.st_gid):
+                    os.chown(temp_path, old_stat.st_uid, old_stat.st_gid)
+
+                shutil.copymode(path, temp_path)
+            except OSError:
+                # Can't keep the same owner and permissions
+                return False
+
+        try:
+            os.replace(temp_path, path)
+        except PermissionError:
+            # Windows does not allow this if the file is open in another program
+            return False
+
+        return True
+    finally:
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+
+
+def _write_file(filename, text):
+    # Integer file descriptors are also supported by open(), these can only be written directly
+    if isinstance(filename, int) or not _write_new_file(os.path.realpath(os.fsdecode(filename)), text):
+        with open(filename, 'w', encoding='utf-8') as fh:
+            fh.write(text)
+
+
+def _is_filter_inside(dotname, names):
+    """
+    Check if any names in an 'only' or 'ignore' list are inside the given nested object
+    """
+    return any(n.startswith(dotname + '.') for n in names)
+
+
 def _walk_dict_attrs(obj, parent_attrs, only=[], ignore=[]):
     """
     Walk all fields (including nested fields) in a versioned object as a dict, and
-    generate an _ObjField instance for each field
+    generate an _ObjField instance for each field. If the dict contains data for a nested object
+    that is currently set to None, then a new nested object is created, and an _ObjField for the
+    object itself is generated before the fields inside it.
 
     :param obj: Versioned object that the dict represents
     :param parent_attrs: Dict to walk
@@ -28,31 +96,46 @@ def _walk_dict_attrs(obj, parent_attrs, only=[], ignore=[]):
     :raises versionedobj.exceptions.InputValidationError: if the dict contains a name that\
         is not a field in the versioned object, and is not filtered out
     """
-    attrs_stack = [(None, [], obj, parent_attrs)]
+    attrs_stack = [([], obj, parent_attrs)]
 
     while attrs_stack:
-        fieldname, parents, parent_obj, attrs = attrs_stack.pop(0)
+        parents, parent_obj, attrs = attrs_stack.pop(0)
 
         for n in attrs:
             if not isinstance(n, str):
                 raise InputValidationError(f"Attribute names must be strings, got {n!r}")
 
-            p = parents if fieldname is None else parents + [fieldname]
             value = attrs[n]
-            field = _ObjField(p, n, value)
-            skipped = _field_should_be_skipped(field.dot_name(), only, ignore)
+            field = _ObjField(parents, n, value, parent_obj)
+            dotname = field.dot_name()
+            skipped = _field_should_be_skipped(dotname, only, ignore)
 
             if not _is_instance_field(parent_obj, n):
                 # Not a field in the object, this is OK if it is filtered out
                 if skipped:
                     continue
 
-                raise InputValidationError(f"Unrecognized attribute name '{field.dot_name()}' in dict")
+                raise InputValidationError(f"Unrecognized attribute name '{dotname}' in dict")
 
-            field_value = parent_obj.__dict__[n]
-            if (isinstance(field_value, VersionedObject) and isinstance(value, Mapping)):
-                attrs_stack.append((n, p, field_value, value))
-            elif not skipped:
+            nested_obj = parent_obj.__dict__[n]
+            if not isinstance(nested_obj, VersionedObject):
+                nested_obj = None
+
+            if isinstance(value, Mapping):
+                if nested_obj is None and (not skipped or _is_filter_inside(dotname, only)):
+                    nested_obj = parent_obj._vobj__create_nested(n)
+                    if nested_obj is not None:
+                        yield _ObjField(parents, n, nested_obj, parent_obj, is_new_object=True)
+
+                if nested_obj is not None:
+                    attrs_stack.append((parents + [n], nested_obj, value))
+                    continue
+
+            elif value is None and nested_obj is not None and _is_filter_inside(dotname, ignore):
+                # Replacing the object would also change the ignored values
+                raise InputValidationError(f"Expected a dict for nested object '{dotname}', got NoneType")
+
+            if not skipped:
                 yield field
 
 
@@ -61,7 +144,37 @@ class Serializer(object):
     Class for serializing/deserializing any VersionedObject types
     """
     def __init__(self, obj=None):
+        """
+        :param obj: VersionedObject instance to use for all methods, if no other instance is provided
+        :raises ValueError: if obj is not a VersionedObject instance
+        """
         self.obj = obj
+        if obj is not None:
+            self._get_obj(obj)
+
+    def _get_obj(self, obj):
+        obj = obj if obj is not None else self.obj
+
+        if obj is None:
+            raise ValueError("No object provided, pass a VersionedObject instance to this method, or to Serializer()")
+
+        if inspect.isclass(obj):
+            raise ValueError(f"Expected a VersionedObject instance, got the class {obj.__name__}. "
+                             f"Use {obj.__name__}() to create an instance")
+
+        if not isinstance(obj, VersionedObject):
+            raise ValueError(f"Expected a VersionedObject instance, got {type(obj).__name__}")
+
+        return obj
+
+    def _migrate(self, attrs, obj):
+        version = obj.__dict__.get('version', None)
+        result, attrs = obj._vobj__migrate(version, attrs)
+        if (result is not None) and (not result.success):
+            raise MigrationError(f"Unable to migrate {obj.__class__.__name__} from version {result.old_version} "
+                                 f"to {result.target_version} (reached {result.version_reached})", result)
+
+        return result, attrs
 
     def to_dict(self, obj=None, only=[], ignore=[]):
         """
@@ -72,16 +185,18 @@ class Serializer(object):
         :param list only: Whitelist of field names to serialize (cannot be used with blacklist)
         :param list ignore: Blacklist of field names to ignore (cannot be used with whitelist)
 
+        :raises versionedobj.exceptions.InvalidFilterError: if both 'only' and 'ignore' are provided, or\
+            if they contain names that are not fields in the object
+
         :return: object data as a dict
         :rtype: dict
         """
-        return _copy_value(_obj_to_dict(obj if obj is not None else self.obj, only, ignore))
+        return _copy_value(_obj_to_dict(self._get_obj(obj), only, ignore))
 
     def validate_dict(self, attrs, obj=None, only=[], ignore=[]):
         """
-        Validate a versioned object in dict form, including the items in any ListField. List
-        items with an older version are migrated before they are validated (this does not change
-        the dict).
+        Validate a versioned object in dict form, including the items in any ListField. Data
+        with a different version is migrated before it is validated (this does not change the dict).
 
         :param dict attrs: dict to validate
         :param obj: VersionedObject instance you want to validate the dict against. If unset,\
@@ -91,25 +206,25 @@ class Serializer(object):
 
         :raises versionedobj.exceptions.InputValidationError: if the dict contains\
             fields that are not found in this object, or if the dict is missing\
-            fields that are found in this object, or if a ListField contains invalid items.
+            fields that are found in this object, or if a ListField contains invalid items,\
+            or if the data can't be migrated to the current version.
 
         :raises versionedobj.exceptions.InvalidFilterError: if both 'only' and 'ignore' are provided.
         """
-        if only and ignore:
-            raise InvalidFilterError("Cannot use both 'only' and 'ignore'")
-
+        _check_filters(only, ignore)
         _check_dict(attrs)
+        obj = self._get_obj(obj)
 
-        obj = obj if obj is not None else self.obj
-        self._validate_names(attrs, obj, only, ignore)
+        try:
+            _, attrs = self._migrate(attrs, obj)
+            self._validate_names(attrs, obj, only, ignore)
 
-        for field in _walk_dict_attrs(obj, attrs, only, ignore):
-            val = field.get_obj_field(obj)
-            if isinstance(val, CustomValue):
-                try:
+            for field in _walk_dict_attrs(obj, attrs, only, ignore):
+                val = field.parent_obj.__dict__[field.fieldname]
+                if isinstance(val, CustomValue):
                     val._vobj__prepare_load(field.value)
-                except LoadObjectError as e:
-                    raise InputValidationError(str(e)) from e
+        except MigrationError as e:
+            raise InputValidationError(str(e)) from e
 
     def _validate_names(self, attrs, obj, only, ignore):
         """
@@ -131,6 +246,24 @@ class Serializer(object):
             dotname = field.dot_name()
 
             if 'version' == dotname:
+                continue
+
+            if field.is_new_object:
+                # The object doesn't contain these fields yet
+                obj_attrs_loaded.pop(dotname, None)
+                for f in _walk_obj_attrs(field.value):
+                    nested_dotname = f"{dotname}.{f.dot_name()}"
+                    if not _field_should_be_skipped(nested_dotname, only, ignore):
+                        obj_attrs_loaded[nested_dotname] = False
+
+                continue
+
+            if field.value is None and isinstance(field.parent_obj.__dict__[field.fieldname], VersionedObject):
+                # Nested object is None in the dict, so none of the fields inside it are expected
+                for n in obj_attrs_loaded:
+                    if n.startswith(dotname + '.'):
+                        obj_attrs_loaded[n] = True
+
                 continue
 
             if dotname not in obj_attrs_loaded:
@@ -173,19 +306,10 @@ class Serializer(object):
             None if no object migrations were required
         :rtype: MigrationResult
         """
-        if only and ignore:
-            raise InvalidFilterError("Cannot use both 'only' and 'ignore'")
-
+        _check_filters(only, ignore)
         _check_dict(attrs)
-
-        obj = obj if obj is not None else self.obj
-
-        version = obj.__dict__.get('version', None)
-        migration_result, attrs = obj._vobj__migrate(version, attrs)
-        if (migration_result is not None) and (not migration_result.success):
-            raise MigrationError(f"Unable to migrate {obj.__class__.__name__} from version "
-                                 f"{migration_result.old_version} to {migration_result.target_version} "
-                                 f"(reached {migration_result.version_reached})", migration_result)
+        obj = self._get_obj(obj)
+        migration_result, attrs = self._migrate(attrs, obj)
 
         if validate:
             # Items in ListFields are validated below, when preparing to load them
@@ -200,25 +324,42 @@ class Serializer(object):
         custom_values = []
         load_funcs = []
         for field in _walk_dict_attrs(obj, attrs, only, ignore):
-            val = field.get_obj_field(obj)
+            val = field.parent_obj.__dict__[field.fieldname]
+
             if isinstance(val, CustomValue):
                 load_func = val._vobj__prepare_load(field.value)
                 if load_func is None:
-                    custom_values.append((val, _copy_value(field.value)))
+                    custom_values.append((field, val))
                 else:
                     load_funcs.append(load_func)
             else:
-                field.value = _copy_value(field.value)
-                load_funcs.append(functools.partial(field.set_obj_field, obj))
+                value = field.value if field.is_new_object else _copy_value(field.value)
+                load_funcs.append(functools.partial(setattr, field.parent_obj, field.fieldname, value))
 
         # User-defined from_dict methods might fail, so call them before changing anything else
-        for val, value in custom_values:
-            val.from_dict(value)
+        self._load_custom_values(custom_values)
 
         for load_func in load_funcs:
             load_func()
 
         return migration_result
+
+    def _load_custom_values(self, custom_values):
+        backups = []
+        try:
+            for field, val in custom_values:
+                try:
+                    backups.append((field, copy.deepcopy(val)))
+                except Exception:
+                    # Can't be copied, so there is no way to restore it
+                    pass
+
+                val.from_dict(_copy_value(field.value))
+        except BaseException:
+            for field, backup in backups:
+                setattr(field.parent_obj, field.fieldname, backup)
+
+            raise
 
     def to_json(self, obj=None, indent=None, only=[], ignore=[]):
         """
@@ -261,14 +402,15 @@ class Serializer(object):
         """
         try:
             d = json.loads(jsonstr)
-        except JSONDecodeError:
-            raise LoadObjectError("JSON decode failure")
+        except (ValueError, RecursionError) as e:
+            raise LoadObjectError(f"JSON decode failure: {e}") from e
 
         return self.from_dict(d, obj, validate, only, ignore)
 
     def to_file(self, filename, obj=None, indent=None, only=[], ignore=[]):
         """
-        Save VersionedObject instance data to a JSON file
+        Save VersionedObject instance data to a JSON file. If the file already exists, then it is only
+        replaced after the new data has been completely written, if possible.
 
         :param str filename: Name of file to write
         :param obj: VersionedObject instance to serialize. If unset, object passed to __init__\
@@ -280,8 +422,7 @@ class Serializer(object):
         # Serialize before opening the file, since opening it erases the existing contents
         jsonstr = self.to_json(obj, indent, only, ignore)
 
-        with open(filename, 'w') as fh:
-            fh.write(jsonstr)
+        _write_file(filename, jsonstr)
 
     def from_file(self, filename, obj=None, validate=True, only=[], ignore=[]):
         """
@@ -307,8 +448,14 @@ class Serializer(object):
             None if no object migrations were required
         :rtype: MigrationResult
         """
-        with open(filename, 'r') as fh:
-            return self.from_json(fh.read(), obj, validate, only, ignore)
+        try:
+            # Same as utf-8, except that it allows a byte order mark, which some programs add
+            with open(filename, 'r', encoding='utf-8-sig') as fh:
+                jsonstr = fh.read()
+        except UnicodeDecodeError as e:
+            raise LoadObjectError(f"File is not valid UTF-8: {e}") from e
+
+        return self.from_json(jsonstr, obj, validate, only, ignore)
 
     def reset_to_defaults(self, obj=None):
         """
@@ -318,7 +465,7 @@ class Serializer(object):
         :param obj: VersionedObject instance to reset. If unset, object passed to __init__\
             will be used instead
         """
-        obj = obj if obj is not None else self.obj
+        obj = self._get_obj(obj)
         obj._vobj__populate_instance()
 
 
@@ -334,7 +481,13 @@ class FileLoader(object):
     :raises versionedobj.exceptions.MigrationError: on entry, if the saved object could not be\
         migrated to the current version. The file is not modified in this case.
     """
-    def __init__(self, instance_or_class, filename):
+    def __init__(self, instance_or_class, filename, indent=None):
+        """
+        :param instance_or_class: VersionedObject instance to use, or a class to create an instance of
+        :param str filename: Name of file to load and save
+        :param int indent: Indentation level to use when saving, in columns. If None, everything will\
+            be on one line.
+        """
         if isinstance(instance_or_class, VersionedObject):
             self.obj = instance_or_class
         elif inspect.isclass(instance_or_class) and issubclass(instance_or_class, VersionedObject):
@@ -343,6 +496,7 @@ class FileLoader(object):
             raise ValueError("First argument must be a VersionedObject instance or class object")
 
         self.filename = filename
+        self.indent = indent
         self.serializer = Serializer(self.obj)
 
     def __enter__(self):
@@ -354,4 +508,4 @@ class FileLoader(object):
     def __exit__(self, exc_type, exc_value, exc_traceback):
         # Don't save partial changes if the body of the 'with' statement was interrupted
         if exc_type is None:
-            self.serializer.to_file(self.filename)
+            self.serializer.to_file(self.filename, indent=self.indent)

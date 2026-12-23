@@ -12,10 +12,12 @@ class _ObjField(object):
 
     obj_class = None
 
-    def __init__(self, parents, fieldname, value):
+    def __init__(self, parents, fieldname, value, parent_obj=None, is_new_object=False):
         self.parents = parents
         self.fieldname = fieldname
         self.value = value
+        self.parent_obj = parent_obj        # Object instance that directly contains the field
+        self.is_new_object = is_new_object  # True if value is a new nested object, created for loading
 
     @classmethod
     def set_obj_class(cls, obj_class):
@@ -27,43 +29,11 @@ class _ObjField(object):
     def __repr__(self):
         return self.__str__()
 
-    @classmethod
-    def from_dot_name(cls, dotname, parent_obj):
-        parents = []
-        fieldname = ""
-
-        fields = dotname.split('.')
-        if len(fields) == 1:
-            fieldname = fields[0]
-        else:
-            fieldname = fields[-1]
-            parents = fields[:-1]
-
-        ret = _ObjField(parents, fieldname, None)
-        ret.value = ret.get_obj_field(parent_obj)
-        return ret
-
     def dot_name(self):
         """
         Get the full object name, with sub-object names separated by dots
         """
         return '.'.join(self.parents + [self.fieldname])
-
-    def get_obj_field(self, parent_obj):
-        """
-        Read the field value from the provided VersionedObject instance
-
-        :param parent_obj: object instance to read field from
-
-        :return: field value from object instance
-        """
-        obj = parent_obj
-
-        if self.parents:
-            for pname in self.parents:
-                obj = getattr(obj, pname)
-
-        return getattr(obj, self.fieldname)
 
     def set_obj_field(self, parent_obj):
         """
@@ -172,7 +142,7 @@ def _walk_obj_attrs(parent_obj, only=[], ignore=[]):
 
             p = parents if fieldname is None else parents + [fieldname]
             value = obj.__dict__[n]
-            field = _ObjField(p, n, value)
+            field = _ObjField(p, n, value, obj)
 
             if isinstance(value, _ObjField.obj_class):
                 obj_stack.append((n, p, value))
@@ -181,26 +151,66 @@ def _walk_obj_attrs(parent_obj, only=[], ignore=[]):
                     yield field
 
 
-def _copy_value(value):
+def _check_filters(only, ignore):
     """
-    Copy a field value, so that changing the copy does not affect the original. Objects that
-    cannot be copied (e.g. locks and modules) are shared.
+    Check that the values provided for the 'only' and 'ignore' parameters are usable
     """
+    if only and ignore:
+        raise InvalidFilterError("Cannot use both 'only' and 'ignore'")
+
+    for name, value in (("only", only), ("ignore", ignore)):
+        if isinstance(value, str):
+            raise InvalidFilterError(f"'{name}' must be a list of names, not a string. Use {name}=['{value}'] instead")
+
+
+def _check_filter_names(obj, names):
+    """
+    Check that all names in an 'only' or 'ignore' list are the names of fields in an object
+    """
+    for name in names:
+        value = obj
+        for n in name.split('.'):
+            if value is None:
+                # Nested object that is currently set to None, so the rest can't be checked
+                break
+
+            if not isinstance(value, _ObjField.obj_class) or not _is_instance_field(value, n):
+                raise InvalidFilterError(f"{obj.__class__.__name__} object has no attribute '{name}'")
+
+            value = value.__dict__[n]
+
+
+def _copy_json_value(value):
     # Handle the types used in JSON data directly, since this is a lot faster than deepcopy
     cls = type(value)
     if cls in (str, int, float, bool, type(None)):
         return value
 
     if cls is list:
-        return [_copy_value(v) for v in value]
+        return [_copy_json_value(v) for v in value]
 
     if cls is dict:
-        return {k: _copy_value(value[k]) for k in value}
+        return {k: _copy_json_value(value[k]) for k in value}
 
     try:
         return copy.deepcopy(value)
-    except (TypeError, copy.Error):
+    except Exception:
         return value
+
+
+def _copy_value(value):
+    """
+    Copy a field value, so that changing the copy does not affect the original. Objects that
+    cannot be copied (e.g. locks and modules) are shared.
+    """
+    try:
+        return _copy_json_value(value)
+    except RecursionError:
+        # Either contains itself, which deepcopy can handle, or is too deeply nested to be copied
+        try:
+            return copy.deepcopy(value)
+        except Exception:
+            return value
 
 
 def _hash_value(value):
@@ -240,8 +250,8 @@ def _obj_to_dict(obj, only=[], ignore=[]):
     :param list only: List of 'only' names
     :param list ignore: List of 'ignore' names
     """
-    if only and ignore:
-        raise InvalidFilterError("Cannot use both 'only' and 'ignore'")
+    _check_filters(only, ignore)
+    _check_filter_names(obj, only or ignore)
 
     ret = {}
     for field in _walk_obj_attrs(obj, only, ignore):

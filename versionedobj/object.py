@@ -1,6 +1,9 @@
 import json
 import copy
+import functools
 import inspect
+from collections import namedtuple
+from collections.abc import Mapping, MutableMapping, MutableSequence, MutableSet
 
 from versionedobj.exceptions import InvalidVersionAttributeError, InputValidationError
 from versionedobj.utils import _ObjField, _iter_obj_attrs, _walk_obj_attrs, _is_instance_field, _obj_to_dict, _hash_value, _copy_value
@@ -63,6 +66,9 @@ class MigrationResult(object):
         self.success = success
 
 
+_MISSING = object()
+
+
 class CustomValue(object):
     """
     Abstract class that can be sub-classed if you want to serialize/deserialize
@@ -85,6 +91,25 @@ class CustomValue(object):
         """
         raise NotImplementedError()
 
+    def __eq__(self, other):
+        if self is other:
+            return True
+
+        if self.__class__ is not other.__class__:
+            return NotImplemented
+
+        try:
+            return bool(self.to_dict() == other.to_dict())
+        except NotImplementedError:
+            return NotImplemented
+
+    def __hash__(self):
+        # Must be consistent with __eq__, objects that are equal must have the same hash
+        try:
+            return hash((self.__class__, _hash_value(self.to_dict())))
+        except NotImplementedError:
+            return object.__hash__(self)
+
     def _vobj__prepare_load(self, attrs):
         """
         Optionally check and prepare data for loading, without changing this object instance
@@ -102,7 +127,7 @@ def _copy_default_value(val):
     """
     try:
         return copy.deepcopy(val)
-    except (TypeError, copy.Error):
+    except Exception:
         if isinstance(val, CustomValue):
             raise
 
@@ -110,27 +135,118 @@ def _copy_default_value(val):
         return val
 
 
-def _find_explicit_values(obj, default_obj, parents=()):
+class _InitState(object):
     """
-    Find all values that were explicitly set on an object instance
+    Records how an object with a user-defined __init__ method was created, and the values it had
+    afterwards. This is only used to find out what was changed later, so it is not copied or pickled.
+    """
+    def __init__(self, args=(), kwargs={}, snapshot=None):
+        self.args = args
+        self.kwargs = kwargs
+        self.snapshot = snapshot
+
+    def __reduce__(self):
+        return (_InitState, ())
+
+
+class _NestedDefault(object):
+    """
+    Everything needed to create new instances of a nested object, based on the instance
+    that was provided as the default value
+    """
+    def __init__(self, obj):
+        state = obj.__dict__.get('_vobj__init_state') or _InitState()
+        self.args = [_copy_value(v) for v in state.args]
+        self.kwargs = {n: _copy_value(state.kwargs[n]) for n in state.kwargs}
+        self.obj_class = obj.__class__
+
+        # Only values that were explicitly set are saved, instead of using a copy of the
+        # object, so that all other values are always the current defaults
+        self.explicit_values = _find_explicit_values(obj, self._construct)
+
+    def _construct(self):
+        args = [_copy_value(v) for v in self.args]
+        kwargs = {n: _copy_value(self.kwargs[n]) for n in self.kwargs}
+        return self.obj_class(*args, **kwargs)
+
+    def create(self):
+        ret = self._construct()
+        for f in self.explicit_values:
+            _ObjField(f.parents, f.fieldname, _copy_default_value(f.value)).set_obj_field(ret)
+
+        return ret
+
+
+_NestedSnapshot = namedtuple('_NestedSnapshot', ['obj', 'values'])
+
+
+def _snapshot(obj):
+    """
+    Get a dict containing all current values in an object, including nested objects
+    """
+    return {n: _NestedSnapshot(v, _snapshot(v)) if isinstance(v, VersionedObject) else v for n, v in obj.__dict__.items()}
+
+
+def _is_same_value(val1, val2):
+    try:
+        return val1 is val2 or (type(val1) is type(val2) and bool(val1 == val2))
+    except Exception:
+        # Some types can't be compared like this, e.g. numpy arrays
+        return False
+
+
+def _find_explicit_values(obj, construct, snapshot=None, parents=()):
+    """
+    Find all values that were explicitly set on an object instance, after it was created
 
     :param obj: VersionedObject instance to look for values in
-    :param default_obj: Unmodified instance of the same class, to compare with
+    :param construct: Function that creates an instance in the same way that obj was created
+    :param snapshot: Values that obj had after it was created, if known. This is needed for objects\
+        with a user-defined __init__ method, which might generate different values every time.
     :param parents: Names of parent objects
 
-    :return: List of _ObjField instances for all values that are different
+    :return: List of _ObjField instances for all values that were set
     """
+    state = obj.__dict__.get('_vobj__init_state')
+    if state is not None and state.snapshot is not None:
+        snapshot = state.snapshot
+        construct = functools.partial(obj.__class__, *state.args, **state.kwargs)
+
+    new_objs = []
+    def get_new_value(name, index=0):
+        while len(new_objs) <= index:
+            new_objs.append(construct())
+
+        return new_objs[index].__dict__.get(name)
+
     ret = []
     for n in obj.__dict__:
         if not _is_instance_field(obj, n):
             continue
 
         val = obj.__dict__[n]
-        default_val = default_obj.__dict__.get(n)
+        nested_snapshot = None
 
-        if isinstance(val, VersionedObject) and val.__class__ is default_val.__class__:
-            ret.extend(_find_explicit_values(val, default_val, (*parents, n)))
-        elif n not in default_obj.__dict__ or type(val) is not type(default_val) or val != default_val:
+        if snapshot is None:
+            new_val = get_new_value(n)
+            is_nested = isinstance(val, VersionedObject) and val.__class__ is new_val.__class__
+            is_set = not _is_same_value(val, new_val)
+        else:
+            old_val = snapshot.get(n, _MISSING)
+            is_nested = isinstance(val, VersionedObject) and isinstance(old_val, _NestedSnapshot) and old_val.obj is val
+            if is_nested:
+                nested_snapshot = old_val.values
+
+            is_set = val is not old_val
+            if not is_set and isinstance(val, (MutableSequence, MutableMapping, MutableSet, CustomValue)):
+                # Same object, but the contents might have been changed. Ignore values that are
+                # different every time, since these are generated by __init__
+                new_val = get_new_value(n)
+                is_set = not _is_same_value(val, new_val) and _is_same_value(new_val, get_new_value(n, 1))
+
+        if is_nested:
+            ret.extend(_find_explicit_values(val, functools.partial(get_new_value, n), nested_snapshot, (*parents, n)))
+        elif is_set:
             ret.append(_ObjField(list(parents), n, _copy_default_value(val)))
 
     return ret
@@ -167,6 +283,16 @@ def _iter_class_fields(cls):
                 yield n, val
 
 
+def _normalize_version(version):
+    """
+    Convert tuples to lists, since tuples are converted to lists when they are saved as JSON
+    """
+    if isinstance(version, (list, tuple)):
+        return [_normalize_version(v) for v in version]
+
+    return version
+
+
 def _find_migration_path(migrations, from_version, to_version):
     """
     Find the migrations needed to get from one version to another, regardless of the order
@@ -177,12 +303,14 @@ def _find_migration_path(migrations, from_version, to_version):
     :return: List of migrations to perform, in order. If to_version cannot be reached, then\
         this is the longest list of migrations that was found.
     """
+    to_version = _normalize_version(to_version)
     longest_path = []
     visited = [] # Not a set, since versions can be any object, and might not be hashable
     stack = [(from_version, [])]
 
     while stack:
         version, path = stack.pop()
+        version = _normalize_version(version)
         if version == to_version:
             return path
 
@@ -195,7 +323,7 @@ def _find_migration_path(migrations, from_version, to_version):
 
         # Reversed, so that the migration that was added first is popped first
         for m in reversed(migrations):
-            if m[0] == version:
+            if _normalize_version(m[0]) == version:
                 stack.append((m[1], path + [m]))
 
     return longest_path
@@ -208,28 +336,33 @@ class __Meta(type):
     """
     def __new__(cls, name, bases, dic):
         dic['_vobj__migrations'] = []
-        dic['_vobj__explicit_values'] = {}
+        dic['_vobj__nested_defaults'] = {}
         ret = super().__new__(cls, name, bases, dic)
 
         for n, val in dic.items():
-            ret._vobj__save_explicit_values(n, val)
+            ret._vobj__save_nested_default(n, val)
 
         return ret
 
     def __setattr__(cls, name, val):
         super().__setattr__(name, val)
-        cls._vobj__save_explicit_values(name, val)
+        cls._vobj__save_nested_default(name, val)
 
-    def _vobj__save_explicit_values(cls, name, val):
-        # Only the explicitly set values are saved, instead of using a copy of the nested object
-        # to create new instances, so that all other values are always the current defaults
-        explicit_values = cls.__dict__['_vobj__explicit_values']
-        explicit_values.pop(name, None)
+    def __call__(cls, *args, **kwargs):
+        ret = super().__call__(*args, **kwargs)
+
+        # Not needed for other classes, since they are always created with the same values
+        if isinstance(ret, cls) and cls.__init__ is not VersionedObject.__init__:
+            ret.__dict__['_vobj__init_state'] = _InitState(args, kwargs, _snapshot(ret))
+
+        return ret
+
+    def _vobj__save_nested_default(cls, name, val):
+        nested_defaults = cls.__dict__['_vobj__nested_defaults']
+        nested_defaults.pop(name, None)
 
         if isinstance(type(val), type(cls)):
-            values = _find_explicit_values(val, type(val)())
-            if values:
-                explicit_values[name] = values
+            nested_defaults[name] = _NestedDefault(val)
 
 
 class VersionedObject(metaclass=__Meta):
@@ -255,16 +388,21 @@ class VersionedObject(metaclass=__Meta):
 
     def __contains__(self, item):
         for field in _walk_obj_attrs(self):
-            if field.get_obj_field(self) == item:
+            if field.value == item:
                 return True
 
         return False
 
     def __str__(self):
-        attrs = _obj_to_dict(self)
+        try:
+            attrs = _obj_to_dict(self)
+        except Exception:
+            # Failure in a user-defined to_dict method, this should not prevent printing the object
+            return f"{self.__class__.__name__}(...)"
+
         try:
             json_str = json.dumps(attrs, default=repr)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, RecursionError):
             # Can't be represented as JSON at all, e.g. a dict with keys that are not strings
             json_str = repr(attrs)
 
@@ -280,24 +418,13 @@ class VersionedObject(metaclass=__Meta):
         if self.__class__ != other.__class__:
             return False
 
-        seen_in_other = {}
-        for field in _walk_obj_attrs(self):
-            seen_in_other[field.dot_name()] = False
+        fields = {f.dot_name(): f.value for f in _walk_obj_attrs(self)}
+        other_fields = {f.dot_name(): f.value for f in _walk_obj_attrs(other)}
+        if fields.keys() != other_fields.keys():
+            return False
 
-        for field in _walk_obj_attrs(other):
-            seen_in_other[field.dot_name()] = True
-            other_val = field.get_obj_field(other)
-
-            try:
-                self_val = field.get_obj_field(self)
-            except AttributeError:
-                return False
-
-            if other_val != self_val:
-                return False
-
-        for n in seen_in_other:
-            if not seen_in_other[n]:
+        for n in fields:
+            if fields[n] != other_fields[n]:
                 return False
 
         return True
@@ -318,15 +445,8 @@ class VersionedObject(metaclass=__Meta):
         # Set the least nested names first, so that a nested object can be replaced, and
         # values inside the new object can also be set
         for name in sorted(initial_values, key=lambda n: n.count('.')):
-            obj = self
-            *parents, fieldname = name.split('.')
-
-            for n in parents:
-                obj = obj.__dict__[n] if _is_instance_field(obj, n) else None
-                if not isinstance(obj, VersionedObject):
-                    break
-
-            if not isinstance(obj, VersionedObject) or not _is_instance_field(obj, fieldname):
+            obj, fieldname = self._vobj__find_field(name)
+            if obj is None:
                 raise InputValidationError(f"{self.__class__.__name__} object has no attribute '{name}'")
 
             value = initial_values[name]
@@ -338,35 +458,67 @@ class VersionedObject(metaclass=__Meta):
 
             setattr(obj, fieldname, _copy_value(value))
 
+    def _vobj__find_field(self, name):
+        """
+        Find a field by its full dot name
+
+        :return: tuple containing the object that directly contains the field, and the name of\
+            the field in that object, or (None, None) if there is no such field
+        """
+        if not isinstance(name, str):
+            return None, None
+
+        obj = self
+        *parents, fieldname = name.split('.')
+
+        for n in parents:
+            obj = obj.__dict__[n] if _is_instance_field(obj, n) else None
+            if not isinstance(obj, VersionedObject):
+                return None, None
+
+        return (obj, fieldname) if _is_instance_field(obj, fieldname) else (None, None)
+
     def _vobj__populate_instance(self):
         for n, val in _iter_class_fields(self.__class__):
-            vobj_class = None
-            if isinstance(val, VersionedObject):
-                vobj_class = val.__class__
-            elif inspect.isclass(val) and issubclass(val, VersionedObject):
-                vobj_class = val
+            if isinstance(val, VersionedObject) or (inspect.isclass(val) and issubclass(val, VersionedObject)):
+                val = self._vobj__create_nested(n)
+            elif inspect.isclass(val) and issubclass(val, CustomValue):
+                val = val()
             else:
                 val = _copy_default_value(val)
-
-            if vobj_class:
-                if hasattr(val, 'version'):
-                    raise InvalidVersionAttributeError(f"{vobj_class.__name__} cannot have a version attribute. "
-                                                        "Only the top-level object can have a version attribute.")
-
-                explicit_values = self._vobj__get_explicit_values(n) if isinstance(val, VersionedObject) else []
-                val = vobj_class()
-                for field in explicit_values:
-                    _ObjField(field.parents, field.fieldname, _copy_default_value(field.value)).set_obj_field(val)
 
             setattr(self, n, val)
 
     @classmethod
-    def _vobj__get_explicit_values(cls, name):
-        for c in _versioned_classes(cls):
-            if name in c.__dict__:
-                return c.__dict__['_vobj__explicit_values'].get(name, [])
+    def _vobj__create_nested(cls, name):
+        """
+        Create a new nested object with default values
 
-        return []
+        :param str name: name of the class attribute containing the nested object or class
+        :return: new object instance, or None if the class attribute is not a nested object
+        """
+        for c in cls.__mro__:
+            if name in c.__dict__:
+                break
+        else:
+            return None
+
+        val = c.__dict__[name]
+        is_class = inspect.isclass(val) and issubclass(val, VersionedObject)
+        if not is_class and not isinstance(val, VersionedObject):
+            return None
+
+        if hasattr(val, 'version'):
+            obj_class = val if is_class else val.__class__
+            raise InvalidVersionAttributeError(f"{obj_class.__name__} cannot have a version attribute. "
+                                                "Only the top-level object can have a version attribute.")
+
+        if is_class:
+            return val()
+
+        # Defaults are not saved for classes that don't inherit from VersionedObject
+        nested_default = c.__dict__.get('_vobj__nested_defaults', {}).get(name)
+        return (nested_default or _NestedDefault(val)).create()
 
     @classmethod
     def _vobj__all_migrations(cls):
@@ -386,25 +538,29 @@ class VersionedObject(metaclass=__Meta):
     @classmethod
     def _vobj__migrate(cls, version, attrs):
         old_version = attrs.get('version', None)
-        version_before_migration = old_version
         current_version = old_version
 
         result = None
 
-        if old_version != version:
+        if _normalize_version(old_version) != _normalize_version(version):
             result = MigrationResult(old_version, version, None, True)
 
             # Migration functions typically modify the dict they are given, so work
             # on a copy to avoid changing the caller's data
-            attrs = copy.deepcopy(attrs)
+            attrs = _copy_value(dict(attrs))
 
             # Attempt migrations
             migrations = cls._vobj__all_migrations()
-            for _, toversion, migrate in _find_migration_path(migrations, old_version, version):
+            for fromversion, toversion, migrate in _find_migration_path(migrations, old_version, version):
                 attrs = migrate(attrs)
+                if not isinstance(attrs, Mapping):
+                    name = getattr(migrate, '__name__', repr(migrate))
+                    raise TypeError(f"Migration function '{name}' ({fromversion} to {toversion}) must return "
+                                    f"a dict, got {type(attrs).__name__}")
+
                 current_version = toversion
 
-            if current_version != version:
+            if _normalize_version(current_version) != _normalize_version(version):
                 result.success = False
 
             result.version_reached = current_version
@@ -412,24 +568,18 @@ class VersionedObject(metaclass=__Meta):
         return result, attrs
 
     def __getitem__(self, key):
-        try:
-            field = _ObjField.from_dot_name(key, self)
-            val = field.get_obj_field(self)
-        except AttributeError:
-            msg = f"{self.__class__.__name__} object has no attribute '{key}'"
-            raise KeyError(msg) from None
+        obj, fieldname = self._vobj__find_field(key)
+        if obj is None:
+            raise KeyError(f"{self.__class__.__name__} object has no attribute '{key}'")
 
-        return val
+        return obj.__dict__[fieldname]
 
     def __setitem__(self, key, value):
-        try:
-            field = _ObjField.from_dot_name(key, self)
-        except AttributeError:
-            msg = f"{self.__class__.__name__} object has no attribute '{key}'"
-            raise KeyError(msg) from None
+        obj, fieldname = self._vobj__find_field(key)
+        if obj is None:
+            raise KeyError(f"{self.__class__.__name__} object has no attribute '{key}'")
 
-        field.value = value
-        field.set_obj_field(self)
+        setattr(obj, fieldname, value)
 
     def __iter__(self):
         for field in _walk_obj_attrs(self):
