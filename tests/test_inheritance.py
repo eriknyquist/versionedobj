@@ -2,7 +2,7 @@ import functools
 from unittest import TestCase
 
 from versionedobj import (VersionedObject, Serializer, ListField, InputValidationError,
-                          InvalidVersionAttributeError, migration)
+                          InvalidVersionAttributeError, MigrationError, migration)
 
 
 class TestInheritance(TestCase):
@@ -241,7 +241,7 @@ class TestInheritance(TestCase):
         self.assertTrue(ser.from_dict({"b": 7}).success)
         self.assertEqual({"version": "2", "new_name": 50, "b": 7}, ser.to_dict())
 
-        self.assertFalse(ser.from_dict({"new_name": 5}, Base()).success)
+        self.assertRaises(MigrationError, ser.from_dict, {"new_name": 5}, Base())
 
     def test_own_version_ignores_base_migrations(self):
         """
@@ -258,4 +258,4 @@ class TestInheritance(TestCase):
         def migrate_1_to_2(attrs):
             self.fail("should not be called")
 
-        self.assertFalse(Serializer(Child()).from_dict({"version": "1", "a": 5}).success)
+        self.assertRaises(MigrationError, Serializer(Child()).from_dict, {"version": "1", "a": 5})

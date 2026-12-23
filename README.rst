@@ -524,6 +524,22 @@ that are loaded and contain the version ``v1.0.0`` will be automatically migrate
 If an object is more than one version old, then multiple migrations are performed, one after the
 other, until the current version is reached. Migration functions can be added in any order.
 
+If there is no way to get to the current version using the migration functions you added, then
+``MigrationError`` is raised, and the object is not changed. This also happens if the data was
+saved by a newer version of your software. ``MigrationError`` is a sub-class of ``LoadObjectError``,
+and has a ``result`` attribute which describes the migration that was attempted:
+
+.. code:: python
+
+    from versionedobj import MigrationError, Serializer
+
+    serializer = Serializer(UserConfig())
+
+    try:
+        serializer.from_file('user_config.json')
+    except MigrationError as e:
+        print(f"Cannot load version {e.result.old_version}, expected {e.result.target_version}")
+
 The downside to this approach, is that you have to manually udpate the version number,
 and write a new migration function, anytime the structure of your config data changes.
 

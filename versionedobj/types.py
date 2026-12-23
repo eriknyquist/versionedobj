@@ -3,7 +3,7 @@ from collections.abc import Mapping, MutableSequence
 
 from versionedobj.object import CustomValue, VersionedObject
 from versionedobj.serializer import Serializer
-from versionedobj.exceptions import LoadObjectError, InputValidationError
+from versionedobj.exceptions import MigrationError, InputValidationError
 
 
 class ListField(CustomValue, MutableSequence):
@@ -184,7 +184,7 @@ class ListField(CustomValue, MutableSequence):
 
         :raises versionedobj.exceptions.InputValidationError: if the data is not a list of\
             dicts, or if validation of an item fails
-        :raises versionedobj.exceptions.LoadObjectError: if an item could not be\
+        :raises versionedobj.exceptions.MigrationError: if an item could not be\
             migrated to the current version
         """
         self._values = self._load_items(attrs)
@@ -211,14 +211,11 @@ class ListField(CustomValue, MutableSequence):
 
             ins = self._obj_class()
             try:
-                result = self._serializer.from_dict(d, ins)
+                self._serializer.from_dict(d, ins)
             except InputValidationError as e:
                 raise InputValidationError(f"Invalid {name} item at list index {i}: {e}") from e
-
-            if (result is not None) and (not result.success):
-                raise LoadObjectError(f"Unable to migrate {name} item at list index {i} from version "
-                                      f"{result.old_version} to {result.target_version} "
-                                      f"(reached {result.version_reached})")
+            except MigrationError as e:
+                raise MigrationError(f"Invalid {name} item at list index {i}: {e}", e.result) from e
 
             values.append(ins)
 

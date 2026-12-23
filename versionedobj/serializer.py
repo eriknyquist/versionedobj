@@ -6,7 +6,7 @@ from json.decoder import JSONDecodeError
 
 from versionedobj.object import VersionedObject, CustomValue
 from versionedobj.utils import _ObjField, _walk_obj_attrs, _is_instance_field, _field_should_be_skipped, _obj_to_dict
-from versionedobj.exceptions import InvalidFilterError, LoadObjectError, InputValidationError, InvalidVersionAttributeError
+from versionedobj.exceptions import InvalidFilterError, LoadObjectError, MigrationError, InputValidationError, InvalidVersionAttributeError
 
 
 def _walk_dict_attrs(obj, parent_attrs, only=[], ignore=[]):
@@ -150,6 +150,8 @@ class Serializer(object):
 
         :raises versionedobj.exceptions.InputValidationError: if validation of input data fails.
         :raises versionedobj.exceptions.InvalidFilterError: if both 'only' and 'ignore' are provided.
+        :raises versionedobj.exceptions.MigrationError: if the data has a different version, and cannot be\
+            migrated to the current version. The object is not changed in this case.
 
         :return: MigrationResult object describing the object migration that was peformed, or\
             None if no object migrations were required
@@ -163,7 +165,9 @@ class Serializer(object):
         version = obj.__dict__.get('version', None)
         migration_result, attrs = obj._vobj__migrate(version, attrs)
         if (migration_result is not None) and (not migration_result.success):
-            return migration_result
+            raise MigrationError(f"Unable to migrate {obj.__class__.__name__} from version "
+                                 f"{migration_result.old_version} to {migration_result.target_version} "
+                                 f"(reached {migration_result.version_reached})", migration_result)
 
         if validate:
             # Items in ListFields are validated below, when preparing to load them
@@ -228,6 +232,8 @@ class Serializer(object):
         :raises versionedobj.exceptions.InputValidationError: if validation of input data fails.
         :raises versionedobj.exceptions.LoadObjectError: if JSON parsing fails
         :raises versionedobj.exceptions.InvalidFilterError: if both 'only' and 'ignore' are provided.
+        :raises versionedobj.exceptions.MigrationError: if the data has a different version, and cannot be\
+            migrated to the current version. The object is not changed in this case.
 
         :return: MigrationResult object describing the object migration that was peformed, or\
             None if no object migrations were required
@@ -273,6 +279,8 @@ class Serializer(object):
         :raises versionedobj.exceptions.InputValidationError: if validation of input data fails.
         :raises versionedobj.exceptions.LoadObjectError: if JSON parsing fails
         :raises versionedobj.exceptions.InvalidFilterError: if both 'only' and 'ignore' are provided.
+        :raises versionedobj.exceptions.MigrationError: if the data has a different version, and cannot be\
+            migrated to the current version. The object is not changed in this case.
 
         :return: MigrationResult object describing the object migration that was peformed, or\
             None if no object migrations were required
@@ -300,9 +308,10 @@ class FileLoader(object):
     serializes the changed object data back to the same file on exit. If an exception is
     raised inside the 'with' block, then nothing is saved, and the file is not modified.
 
-    :raises versionedobj.exceptions.LoadObjectError: on entry, if the file contains invalid\
-        JSON, or if the saved object could not be migrated to the current version. The file\
-        is not modified in this case.
+    :raises versionedobj.exceptions.LoadObjectError: on entry, if the file contains invalid JSON.\
+        The file is not modified in this case.
+    :raises versionedobj.exceptions.MigrationError: on entry, if the saved object could not be\
+        migrated to the current version. The file is not modified in this case.
     """
     def __init__(self, instance_or_class, filename):
         if isinstance(instance_or_class, VersionedObject):
@@ -317,11 +326,7 @@ class FileLoader(object):
 
     def __enter__(self):
         if os.path.isfile(self.filename):
-            result = self.serializer.from_file(self.filename)
-            if (result is not None) and (not result.success):
-                # Continuing would overwrite the saved data with default values on exit
-                raise LoadObjectError(f"Unable to migrate '{self.filename}' from version {result.old_version} "
-                                      f"to {result.target_version} (reached {result.version_reached})")
+            self.serializer.from_file(self.filename)
 
         return self.obj
 

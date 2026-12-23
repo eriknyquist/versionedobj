@@ -47,7 +47,8 @@ def migration(cls, from_version, to_version):
 class MigrationResult(object):
     """
     Value returned by Serializer.from_dict, Serializer.from_file, and Serializer.from_json methods,
-    if a successful or partial object migration was performed.
+    if the object was migrated from a different version. If the migration fails, then this is
+    available in the 'result' attribute of the MigrationError that is raised.
 
     :ivar old_version: the object version before migration was attempted
     :ivar target_version: the target version of the migration (current version)

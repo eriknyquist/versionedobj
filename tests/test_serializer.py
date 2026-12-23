@@ -1,7 +1,7 @@
 import os
 from unittest import TestCase
 
-from versionedobj import (VersionedObject, FileLoader, LoadObjectError, InputValidationError, InvalidFilterError, Serializer, CustomValue, migration, ListField)
+from versionedobj import (VersionedObject, FileLoader, LoadObjectError, MigrationError, InputValidationError, InvalidFilterError, Serializer, CustomValue, migration, ListField)
 
 
 class TestVersionedObjectSerializer(TestCase):
@@ -272,8 +272,10 @@ class TestVersionedObjectSerializer(TestCase):
 
         ser = Serializer()
         cfg = TestConfig()
-        result = ser.from_dict(fake_config, cfg)
+        with self.assertRaises(MigrationError) as cm:
+            ser.from_dict(fake_config, cfg)
 
+        result = cm.exception.result
         self.assertEqual(False, result.success)
         self.assertEqual("1.0.0", result.old_version)
         self.assertEqual("1.0.22", result.target_version)
@@ -296,7 +298,10 @@ class TestVersionedObjectSerializer(TestCase):
 
         cfg = TestConfig()
         ser = Serializer(cfg)
-        result = ser.from_dict(fake_config)
+        with self.assertRaises(MigrationError) as cm:
+            ser.from_dict(fake_config)
+
+        result = cm.exception.result
         self.assertEqual(False, result.success)
         self.assertEqual("1.0.0", result.old_version)
         self.assertEqual("1.0.22", result.target_version)
@@ -1155,8 +1160,10 @@ class TestVersionedObjectSerializer(TestCase):
         # Load oldest config from dict
         cfg = TestConfig()
         ser = Serializer(cfg)
-        result = ser.from_dict(fake_config)
+        with self.assertRaises(MigrationError) as cm:
+            ser.from_dict(fake_config)
 
+        result = cm.exception.result
         self.assertEqual(False, result.success)
         self.assertEqual(None, result.old_version)
         self.assertEqual("1.0.3", result.target_version)
@@ -1195,8 +1202,10 @@ class TestVersionedObjectSerializer(TestCase):
         # Load oldest config from dict
         cfg = TestConfig()
         ser = Serializer(cfg)
-        result = ser.from_dict(fake_config)
+        with self.assertRaises(MigrationError) as cm:
+            ser.from_dict(fake_config)
 
+        result = cm.exception.result
         self.assertEqual(False, result.success)
         self.assertEqual(None, result.old_version)
         self.assertEqual("1.0.3", result.target_version)
@@ -1229,8 +1238,10 @@ class TestVersionedObjectSerializer(TestCase):
         # Load oldest config from dict
         ser = Serializer()
         cfg = TestConfig()
-        result = ser.from_dict(fake_config, cfg)
+        with self.assertRaises(MigrationError) as cm:
+            ser.from_dict(fake_config, cfg)
 
+        result = cm.exception.result
         self.assertEqual(False, result.success)
         self.assertEqual(None, result.old_version)
         self.assertEqual("1.0.3", result.target_version)

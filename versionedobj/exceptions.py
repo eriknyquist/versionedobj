@@ -14,6 +14,18 @@ class LoadObjectError(Exception):
     pass
 
 
+class MigrationError(LoadObjectError):
+    """
+    Exception raised whenever saved object data cannot be loaded, because there are no migrations
+    to get from the saved version to the current version
+
+    :ivar versionedobj.object.MigrationResult result: describes the migration that was attempted
+    """
+    def __init__(self, message, result=None):
+        super().__init__(message)
+        self.result = result
+
+
 class InputValidationError(Exception):
     """
     Exception raised whenever validation of a serialized object fails
