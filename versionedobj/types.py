@@ -1,8 +1,9 @@
 import inspect
+from collections.abc import Mapping
 
 from versionedobj.object import CustomValue, VersionedObject
 from versionedobj.serializer import Serializer
-from versionedobj.exceptions import LoadObjectError
+from versionedobj.exceptions import LoadObjectError, InputValidationError
 
 
 class ListField(CustomValue):
@@ -139,18 +140,56 @@ class ListField(CustomValue):
         Populate the list with data from a dict. If loading any item fails, the
         existing list contents are not changed.
 
+        :raises versionedobj.exceptions.InputValidationError: if the data is not a list of\
+            dicts, or if validation of an item fails
         :raises versionedobj.exceptions.LoadObjectError: if an item could not be\
             migrated to the current version
         """
+        self._values = self._load_items(attrs)
+
+    def _load_items(self, attrs):
+        """
+        Create new object instances from serialized data, without changing the list
+        """
+        name = self._obj_class.__name__
+
+        try:
+            items = None if isinstance(attrs, (str, Mapping)) else list(attrs)
+        except TypeError:
+            items = None
+
+        if items is None:
+            raise InputValidationError(f"Expected a list of {name} items, got {type(attrs).__name__}")
+
         values = []
-        for d in attrs:
+        for i, d in enumerate(items):
+            if not isinstance(d, Mapping):
+                raise InputValidationError(f"Invalid {name} item at list index {i}: expected a dict, "
+                                           f"got {type(d).__name__}")
+
             ins = self._obj_class()
-            result = self._serializer.from_dict(d, ins)
+            try:
+                result = self._serializer.from_dict(d, ins)
+            except InputValidationError as e:
+                raise InputValidationError(f"Invalid {name} item at list index {i}: {e}") from e
+
             if (result is not None) and (not result.success):
-                raise LoadObjectError(f"Unable to migrate {self._obj_class.__name__} list item from version "
+                raise LoadObjectError(f"Unable to migrate {name} item at list index {i} from version "
                                       f"{result.old_version} to {result.target_version} "
                                       f"(reached {result.version_reached})")
 
             values.append(ins)
 
-        self._values = values
+        return values
+
+    def _vobj__prepare_load(self, attrs):
+        if type(self).from_dict is not ListField.from_dict:
+            # A subclass has custom loading behaviour, which must not be bypassed
+            return None
+
+        values = self._load_items(attrs)
+
+        def load():
+            self._values = values
+
+        return load

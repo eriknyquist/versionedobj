@@ -1,4 +1,5 @@
 import os
+import functools
 import inspect
 import json
 from json.decoder import JSONDecodeError
@@ -68,7 +69,9 @@ class Serializer(object):
 
     def validate_dict(self, attrs, obj=None, only=[], ignore=[]):
         """
-        Validate a versioned object in dict form.
+        Validate a versioned object in dict form, including the items in any ListField. List
+        items with an older version are migrated before they are validated (this does not change
+        the dict).
 
         :param dict attrs: dict to validate
         :param obj: VersionedObject instance you want to validate the dict against. If unset,\
@@ -78,7 +81,7 @@ class Serializer(object):
 
         :raises versionedobj.exceptions.InputValidationError: if the dict contains\
             fields that are not found in this object, or if the dict is missing\
-            fields that are found in this object.
+            fields that are found in this object, or if a ListField contains invalid items.
 
         :raises versionedobj.exceptions.InvalidFilterError: if both 'only' and 'ignore' are provided.
         """
@@ -86,7 +89,21 @@ class Serializer(object):
             raise InvalidFilterError("Cannot use both 'only' and 'ignore'")
 
         obj = obj if obj is not None else self.obj
+        self._validate_names(attrs, obj, only, ignore)
 
+        for field in _walk_dict_attrs(obj, attrs, only, ignore):
+            val = field.get_obj_field(obj)
+            if isinstance(val, CustomValue):
+                try:
+                    val._vobj__prepare_load(field.value)
+                except LoadObjectError as e:
+                    raise InputValidationError(str(e)) from e
+
+    def _validate_names(self, attrs, obj, only, ignore):
+        """
+        Check that the field names in a dict match the field names in a versioned object. This
+        does not check the contents of ListFields.
+        """
         # Create a map of all object attribute names, to track which attributes have
         # also been seen in the dict
         obj_attrs_loaded = {}
@@ -149,19 +166,34 @@ class Serializer(object):
             return migration_result
 
         if validate:
-            self.validate_dict(attrs, obj, only, ignore)
+            # Items in ListFields are validated below, when preparing to load them
+            self._validate_names(attrs, obj, only, ignore)
 
         # Exclude version field, without modifying the caller's dict
         attrs = {n: attrs[n] for n in attrs if n != 'version'}
 
-        # Walk the whole dict before changing the object, so that nothing is loaded if the
-        # dict contains unrecognized names (they are always rejected, even without validation)
-        for field in list(_walk_dict_attrs(obj, attrs, only, ignore)):
+        # Walk the whole dict before changing the object, so that nothing is loaded if the dict
+        # contains invalid list items, or unrecognized names (these are always rejected, even
+        # without validation)
+        custom_values = []
+        load_funcs = []
+        for field in _walk_dict_attrs(obj, attrs, only, ignore):
             val = field.get_obj_field(obj)
             if isinstance(val, CustomValue):
-                val.from_dict(field.value)
+                load_func = val._vobj__prepare_load(field.value)
+                if load_func is None:
+                    custom_values.append((val, field.value))
+                else:
+                    load_funcs.append(load_func)
             else:
-                field.set_obj_field(obj)
+                load_funcs.append(functools.partial(field.set_obj_field, obj))
+
+        # User-defined from_dict methods might fail, so call them before changing anything else
+        for val, value in custom_values:
+            val.from_dict(value)
+
+        for load_func in load_funcs:
+            load_func()
 
         return migration_result
 

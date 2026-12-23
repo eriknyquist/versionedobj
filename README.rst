@@ -579,6 +579,8 @@ and loading the object values. You can use the ``Serializer.validate_dict`` meth
     serializer.validate_dict({"ingredient_1": "celery", "ingredient_2": "carrots", "ingredient_12": "cumin"})
     # Raises versionedobj.exceptions.InputValidationError because 'ingredient_12' is not a valid attribute
 
+If the object has any ``ListField`` attributes, then all of the items in the list are validated too.
+
 Loading partial data without validation
 ---------------------------------------
 

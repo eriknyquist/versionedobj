@@ -84,6 +84,15 @@ class CustomValue(object):
         """
         raise NotImplementedError()
 
+    def _vobj__prepare_load(self, attrs):
+        """
+        Optionally check and prepare data for loading, without changing this object instance
+
+        :return: function which performs the load using the prepared data, and cannot fail,\
+            or None if this is not supported, and from_dict must be used instead
+        """
+        return None
+
 
 def _copy_default_value(val):
     """
