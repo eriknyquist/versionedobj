@@ -4,7 +4,7 @@ import sys
 import inspect
 
 from versionedobj.exceptions import InvalidVersionAttributeError, InputValidationError
-from versionedobj.utils import _ObjField, _iter_obj_attrs, _walk_obj_attrs, _obj_to_dict
+from versionedobj.utils import _ObjField, _iter_obj_attrs, _walk_obj_attrs, _obj_to_dict, _hash_value
 
 
 def add_migration(migration_func, cls, from_version, to_version):
@@ -251,7 +251,9 @@ class VersionedObject(metaclass=__Meta):
         return not self.__eq__()
 
     def __hash__(self):
-        return hash(json.dumps(_obj_to_dict(self)))
+        # Must be consistent with __eq__, objects that are equal must have the same hash
+        fields = frozenset((f.dot_name(), _hash_value(f.value)) for f in _walk_obj_attrs(self))
+        return hash((self.__class__, fields))
 
     def __len__(self):
         return sum(1 for _ in _walk_obj_attrs(self))

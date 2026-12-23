@@ -1,8 +1,9 @@
 import os
 import threading
+from collections import OrderedDict
 from unittest import TestCase
 
-from versionedobj import (VersionedObject, LoadObjectError, InvalidFilterError, Serializer, CustomValue, migration)
+from versionedobj import (VersionedObject, LoadObjectError, InvalidFilterError, Serializer, CustomValue, ListField, migration)
 
 
 class TestVersionedObject(TestCase):
@@ -964,3 +965,81 @@ class TestVersionedObject(TestCase):
         cfg.nested = None
         self.assertEqual(2, len(cfg))
         self.assertEqual(2, len(list(cfg)))
+
+    def test_equal_objects_have_equal_hashes(self):
+        """
+        Tests that objects which are equal always have the same hash, for all types of values
+        """
+        class Item(VersionedObject):
+            val = 0
+
+        class NestedConfig(VersionedObject):
+            val = 0
+
+        class TestConfig(VersionedObject):
+            a = 1
+            nested = NestedConfig
+
+        class UnhashableValue(object):
+            def __eq__(self, other):
+                return isinstance(other, UnhashableValue)
+
+        equal_values = [
+            (1, 1.0), (1, True), (0.0, -0.0),
+            ({"x": 1, "y": 2}, {"y": 2, "x": 1.0}),
+            ({"x": 1, "y": 2}, OrderedDict([("y", 2), ("x", 1)])),
+            ({1: [1, {"x": {3, 4}}]}, {1.0: [True, {"x": frozenset([4, 3])}]}),
+            ([1, [2, 3]], [1.0, [2.0, 3.0]]),
+            ((1, [2]), (1.0, [2.0])),
+            (b"abc", bytearray(b"abc")),
+            ({1, 2}, frozenset([2, 1])),
+            ([Item(), Item()], ListField([Item(), Item()])),
+            ([], ListField(Item)),
+            (UnhashableValue(), UnhashableValue()),
+            ([UnhashableValue()], [UnhashableValue()]),
+            (None, None),
+        ]
+
+        for val1, val2 in equal_values:
+            for name in ("a", "nested.val"):
+                obj1 = TestConfig(initial_values={name: val1})
+                obj2 = TestConfig(initial_values={name: val2})
+                self.assertEqual(obj1, obj2)
+                self.assertEqual(hash(obj1), hash(obj2))
+                self.assertEqual(1, len({obj1, obj2}))
+                self.assertEqual("x", {obj1: "x"}[obj2])
+
+    def test_equal_objects_with_different_attribute_order(self):
+        """
+        Tests that the order in which attributes were added does not affect the hash
+        """
+        class TestConfig(VersionedObject):
+            a = 1
+
+        obj1, obj2 = TestConfig(), TestConfig()
+        obj1.x, obj1.y = 1, 2
+        obj2.y, obj2.x = 2, 1
+        self.assertEqual(obj1, obj2)
+        self.assertEqual(hash(obj1), hash(obj2))
+
+    def test_different_objects_have_different_hashes(self):
+        """
+        Tests that the hash depends on all attribute names and values, and on the class
+        """
+        class NestedConfig(VersionedObject):
+            val = 1
+
+        class TestConfig(VersionedObject):
+            a = 1
+            b = 2
+            nested = NestedConfig
+
+        class OtherConfig(TestConfig):
+            pass
+
+        objs = [TestConfig(), OtherConfig()]
+        for name, value in [("a", 2), ("b", 1), ("nested.val", 2), ("a", [1]), ("a", (1,)), ("a", [1, 2]),
+                            ("a", [2, 1]), ("a", {"x": 1}), ("a", {"x": 2}), ("a", {"y": 1}), ("a", b"x")]:
+            objs.append(TestConfig(initial_values={name: value}))
+
+        self.assertEqual(len(objs), len(set(hash(o) for o in objs)))

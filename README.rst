@@ -704,6 +704,9 @@ Objects can be uniquely hashed based on their instance attribute values, using t
     print(d)
     # { Person({"name": "sam", "age": 31}): "a", Person({"name": "sam", "age": 32}): "b" }
 
+Changing an attribute value also changes the hash, so you should not change an object while it is
+being used as a dict key, or while it is in a set. Otherwise, it can no longer be found.
+
 Testing whether object instances contain specific values
 --------------------------------------------------------
 

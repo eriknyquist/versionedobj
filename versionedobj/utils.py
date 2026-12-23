@@ -1,3 +1,5 @@
+from collections.abc import Mapping, MutableSequence, Set
+
 from versionedobj.exceptions import InvalidFilterError
 
 
@@ -178,6 +180,36 @@ def _walk_obj_attrs(parent_obj, only=[], ignore=[]):
             else:
                 if not _field_should_be_skipped(field.dot_name(), only, ignore):
                     yield field
+
+
+def _hash_value(value):
+    """
+    Get a hash for any field value, including types that are normally not hashable. Values that
+    are equal always have the same hash, e.g. 1 and 1.0, or dicts with the same items in a
+    different order.
+    """
+    if isinstance(value, bytearray):
+        return hash(bytes(value))
+
+    # Includes ListField, which can be equal to a regular list
+    if isinstance(value, MutableSequence):
+        return hash(("list", tuple(_hash_value(v) for v in value)))
+
+    if isinstance(value, tuple):
+        return hash(("tuple", tuple(_hash_value(v) for v in value)))
+
+    if isinstance(value, Mapping):
+        return hash(("dict", frozenset((k, _hash_value(value[k])) for k in value)))
+
+    if isinstance(value, Set):
+        return hash(frozenset(value))
+
+    try:
+        return hash(value)
+    except TypeError:
+        # Nothing is known about how this value is compared, so the only safe option is to use
+        # the same hash for all of them. Objects can still be distinguished by their other fields.
+        return 0
 
 
 def _obj_to_dict(obj, only=[], ignore=[]):
