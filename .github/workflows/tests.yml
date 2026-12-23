@@ -2,7 +2,8 @@ name: Tests
 on: [push]
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Pinned because newer Ubuntu images do not provide Python 3.8 and 3.9
+    runs-on: ubuntu-24.04
 
     strategy:
       matrix:
