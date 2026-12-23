@@ -405,6 +405,9 @@ the object when you are done.
     #     "ingredient_3": "celery",
     # }
 
+If an exception is raised inside the ``with`` block, then nothing is saved, and the file is
+left unchanged.
+
 Migrations: making use of the version number
 --------------------------------------------
 

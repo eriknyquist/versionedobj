@@ -174,3 +174,36 @@ class TestDataLoss(TestCase):
             self.assertTrue(ser.from_dict(data, cfg).success)
             self.assertEqual(5, cfg.nested.new_val)
             self.assertEqual(original, data)
+
+    def test_file_loader_exception_preserves_file(self):
+        """
+        Tests that FileLoader does not save partial changes, or hide the exception, when
+        an exception is raised inside the 'with' block
+        """
+        class TestConfig(VersionedObject):
+            val1 = 1
+            val2 = 2
+
+        saved = json.dumps({"val1": 10, "val2": 20})
+        self._write(saved)
+
+        with self.assertRaises(RuntimeError):
+            with FileLoader(TestConfig, self.filename) as obj:
+                obj.val1 = 99
+                raise RuntimeError()
+
+        self.assertEqual(saved, self._read())
+
+    def test_file_loader_exception_does_not_create_file(self):
+        """
+        Tests that FileLoader does not create a new file when an exception is raised
+        inside the 'with' block
+        """
+        class TestConfig(VersionedObject):
+            val = 1
+
+        with self.assertRaises(RuntimeError):
+            with FileLoader(TestConfig, self.filename):
+                raise RuntimeError()
+
+        self.assertFalse(os.path.exists(self.filename))

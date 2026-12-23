@@ -255,7 +255,8 @@ class FileLoader(object):
     """
     Context manager for modifying object data saved to a JSON file. Deserializes
     the object on entry, if it exists, allowing you to modify the deserialized object, and
-    serializes the changed object data back to the same file on exit.
+    serializes the changed object data back to the same file on exit. If an exception is
+    raised inside the 'with' block, then nothing is saved, and the file is not modified.
 
     :raises versionedobj.exceptions.LoadObjectError: on entry, if the file contains invalid\
         JSON, or if the saved object could not be migrated to the current version. The file\
@@ -283,4 +284,6 @@ class FileLoader(object):
         return self.obj
 
     def __exit__(self, exc_type, exc_value, exc_traceback):
-        self.serializer.to_file(self.filename)
+        # Don't save partial changes if the body of the 'with' statement was interrupted
+        if exc_type is None:
+            self.serializer.to_file(self.filename)
