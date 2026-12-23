@@ -1,3 +1,4 @@
+import sys
 import unittest
 from coverage import Coverage
 
@@ -11,10 +12,13 @@ def main():
 
     suite = unittest.TestLoader().discover("tests")
     t = unittest.TextTestRunner(verbosity = 2)
-    t.run(suite)
+    result = t.run(suite)
 
     cov.stop()
     pc = cov.report()
+
+    if not result.wasSuccessful():
+        sys.exit("Tests failed")
 
     if pc < MIN_COVERAGE_PERCENT:
         raise ValueError(f"Coverage percent was below {MIN_COVERAGE_PERCENT:.4f} ({pc:.4f})")

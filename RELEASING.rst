@@ -1,4 +1,4 @@
-#. Verify tests are passing (``python setup.py test``)
+#. Verify tests are passing (``python -m unittest discover -s tests -t .``)
 #. Verify test code coverage is above minimum (``python code_coverage.py``)
 #. Bump the version number in versionedobj/__init__.py
 #. Bump the version number in sphinx_docs/source/conf.py

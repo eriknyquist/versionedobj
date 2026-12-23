@@ -74,7 +74,7 @@ class TestVersionedObjectExceptions(TestCase):
 
         cfg = TestConfig()
         ser = Serializer(cfg)
-        self.assertRaises(LoadObjectError, ser.from_json, "zsrg]s\er]gsegr")
+        self.assertRaises(LoadObjectError, ser.from_json, r"zsrg]s\er]gsegr")
 
     def test_from_file_invalid_json(self):
         """
@@ -84,6 +84,7 @@ class TestVersionedObjectExceptions(TestCase):
             val1 = 1
 
         filename = "__test_file.json"
+        self.addCleanup(os.remove, filename)
         with open(filename, 'w') as fh:
             fh.write("zsrghjsgk[serk[hgkmjs[;g;w'rhg;'w")
 

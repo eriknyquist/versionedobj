@@ -1,7 +1,7 @@
 import unittest
 import os
-from setuptools import setup
-from distutils.core import Command
+import sys
+from setuptools import setup, Command
 
 from versionedobj import __version__
 
@@ -20,7 +20,9 @@ class RunVersionedObjTests(Command):
     def run(self):
         suite = unittest.TestLoader().discover("tests")
         t = unittest.TextTestRunner(verbosity = 2)
-        t.run(suite)
+        result = t.run(suite)
+        if not result.wasSuccessful():
+            sys.exit(1)
 
 with open(README, 'r') as f:
     long_description = f.read()
@@ -38,7 +40,7 @@ setup(
     cmdclass={'test': RunVersionedObjTests},
     include_package_data=True,
     zip_safe=False,
-    python_requires=">=3.7",
+    python_requires=">=3.8",
     keywords=[
         "serialization",
         "json",
@@ -57,10 +59,14 @@ setup(
         "Intended Audience :: Information Technology",
         "License :: OSI Approved :: Apache Software License",
         "Programming Language :: Python :: 3",
-        "Programming Language :: Python :: 3.7",
         "Programming Language :: Python :: 3.8",
         "Programming Language :: Python :: 3.9",
         "Programming Language :: Python :: 3.10",
+        "Programming Language :: Python :: 3.11",
+        "Programming Language :: Python :: 3.12",
+        "Programming Language :: Python :: 3.13",
+        "Programming Language :: Python :: 3.14",
+        "Programming Language :: Python :: 3.15",
     ],
     project_urls={
         "Documentation": "https://eriknyquist.github.io/versionedobj",
